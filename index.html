@@ -1,0 +1,2440 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>REAL-WORLD GTA MISSION NAV | Gamified Real-Road Task Manager</title>
+
+    <!-- SEO & OGP Meta Tags for GitHub Pages / SNS Sharing -->
+    <meta name="description" content="Turn your daily tasks into GTA-style time-attack missions on real city street grids. Features live sports car GPS routing, speed bonuses, and Mission Passed rewards.">
+    <meta property="og:title" content="REAL-WORLD GTA MISSION NAV">
+    <meta property="og:description" content="普段のタスクを世界中のリアルな道路マップに配置し、制限時間内にスポーツカーで攻略するGTA風タスク管理アプリ。">
+    <meta property="og:type" content="website">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="REAL-WORLD GTA MISSION NAV">
+    <meta name="twitter:description" content="Gamified real-road GPS task navigator with live time-attack driving & Mission Passed rewards.">
+    <meta name="theme-color" content="#0b0e13">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23facc15'/><text x='50' y='67' font-family='sans-serif' font-weight='900' font-size='44' text-anchor='middle' fill='%23090c10'>GPS</text></svg>">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Leaflet.js CSS & JS (Real-world Interactive Map) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <!-- Tone.js for Synthesized GTA SFX & Mission Passed Jingle -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <!-- Google Identity Services (GIS) for Optional Google Tasks API Sync on GitHub Pages -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <!-- Google Fonts: Bebas Neue (GTA-like headers), Chakra Petch (HUD), Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600;700&family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --gta-yellow: #facc15;
+            --gta-purple: #a855f7;
+            --gta-green: #2ecc71;
+            --gta-red: #ef4444;
+            --gta-bg: #0b0e13;
+        }
+
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: var(--gta-bg);
+            color: #f3f4f6;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .font-gta {
+            font-family: 'Bebas Neue', 'Noto Sans JP', sans-serif;
+            letter-spacing: 0.06em;
+        }
+
+        .font-hud {
+            font-family: 'Chakra Petch', 'Noto Sans JP', monospace;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.03);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(250, 204, 21, 0.4);
+            border-radius: 9999px;
+        }
+
+        /* Leaflet Dark Map Container & GTA Styling */
+        #map {
+            width: 100%;
+            height: 100%;
+            background-color: #0b0f15;
+            z-index: 1;
+        }
+
+        /* Fallback Tactical Grid behind tiles if external tiles are blocked in sandbox */
+        .leaflet-container {
+            background-color: #0b0f15 !important;
+            background-image:
+                linear-gradient(rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+                linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px) !important;
+            background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px !important;
+        }
+
+        /* Darken & style Leaflet attribution cleanly */
+        .leaflet-control-attribution {
+            background: rgba(10, 13, 18, 0.75) !important;
+            color: #6b7280 !important;
+            font-size: 9px !important;
+            border-top-left-radius: 6px;
+        }
+        .leaflet-control-attribution a {
+            color: #9ca3af !important;
+        }
+
+        /* Custom GTA Mission Marker Blip */
+        .gta-blip-wrapper {
+            background: transparent !important;
+            border: none !important;
+        }
+
+        .gta-blip {
+            width: 30px;
+            height: 30px;
+            border-radius: 9999px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Chakra Petch', sans-serif;
+            font-weight: 900;
+            font-size: 13px;
+            color: #090c10;
+            border: 2.5px solid #090c10;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.75);
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+        }
+
+        .gta-blip:hover {
+            transform: scale(1.2);
+        }
+
+        .gta-blip.selected {
+            transform: scale(1.28);
+            border: 3px solid #ffffff;
+            z-index: 999 !important;
+        }
+
+        .gta-blip-pulse {
+            position: absolute;
+            inset: -8px;
+            border-radius: 9999px;
+            border: 2.5px solid #facc15;
+            animation: blipPulse 1.6s infinite ease-out;
+            pointer-events: none;
+        }
+
+        @keyframes blipPulse {
+            0% { transform: scale(0.7); opacity: 0.95; }
+            100% { transform: scale(1.75); opacity: 0; }
+        }
+
+        /* Player Arrow Marker */
+        .player-blip {
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            filter: drop-shadow(0 3px 6px rgba(0,0,0,0.9));
+        }
+
+        /* Sports Car Driving Marker */
+        .gta-car-blip {
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            filter: drop-shadow(0 4px 10px rgba(250, 204, 21, 0.75));
+            transition: transform 0.12s linear;
+        }
+
+        /* GTA Mission Passed & Failed Banner Animations */
+        @keyframes missionPassedIn {
+            0% { transform: scale(1.35); opacity: 0; filter: blur(6px); }
+            15% { transform: scale(1); opacity: 1; filter: blur(0); }
+            85% { transform: scale(1); opacity: 1; filter: blur(0); }
+            100% { transform: scale(0.95); opacity: 0; filter: blur(4px); }
+        }
+
+        .animate-mission-passed {
+            animation: missionPassedIn 3.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes pulseUrgent {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
+            50% { box-shadow: 0 0 24px 6px rgba(239, 68, 68, 0.35); }
+        }
+
+        .animate-urgent-border {
+            animation: pulseUrgent 1.1s infinite;
+        }
+
+        .gta-subtitle {
+            text-shadow: 2px 2px 0px #000, -1px -1px 0px #000, 1px -1px 0px #000, -1px 1px 0px #000, 0 4px 12px rgba(0,0,0,0.95);
+        }
+
+        .map-vignette {
+            background: radial-gradient(circle at center, transparent 62%, rgba(0, 0, 0, 0.55) 100%);
+            pointer-events: none;
+            z-index: 400;
+        }
+
+        .gta-btn {
+            transition: all 0.15s ease;
+        }
+        .gta-btn:active {
+            transform: scale(0.97);
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col relative">
+
+    <!-- ==================== TOP GTA HUD BAR ==================== -->
+    <header class="z-30 flex items-center justify-between px-3 sm:px-5 py-2 bg-black/90 border-b border-white/10 backdrop-blur-md">
+        <!-- Left: Logo & Mobile Sidebar Toggle -->
+        <div class="flex items-center gap-2.5">
+            <button id="toggleSidebarBtn" class="lg:hidden p-2 rounded-lg bg-white/10 hover:bg-white/20 text-yellow-400 transition" aria-label="ミッション一覧">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-gradient-to-br from-yellow-400 to-amber-600 flex items-center justify-center text-black font-gta text-xl shadow-lg shadow-yellow-500/20">
+                    GPS
+                </div>
+                <div>
+                    <h1 class="font-gta text-lg sm:text-2xl leading-none tracking-wider text-white">
+                        REAL-WORLD <span class="text-yellow-400">MISSION NAV</span>
+                    </h1>
+                    <p id="activeCitySubtitle" class="text-[10px] sm:text-xs text-gray-400 font-hud tracking-widest uppercase">TOKYO / SHIBUYA SECTOR</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Center/Right: Auto-Next Toggle, Sound, Rank, Cash -->
+        <div class="flex items-center gap-2 sm:gap-4">
+            <!-- Auto-Next Dopamine Loop Toggle -->
+            <button id="autoNextToggleBtn" class="px-2.5 py-1.5 rounded-lg bg-purple-600/30 border border-purple-400/50 text-purple-200 hover:bg-purple-600/45 transition flex items-center gap-1.5 text-[11px] sm:text-xs font-hud" title="クリア直後に次のマーカーへ自動でGPSを引きます">
+                <span id="autoNextDot" class="w-2 h-2 rounded-full bg-purple-400 animate-pulse"></span>
+                <span class="hidden sm:inline">AUTO-NEXT GPS:</span>
+                <span id="autoNextStateText" class="font-bold text-white">ON</span>
+            </button>
+
+            <!-- Sound Toggle -->
+            <button id="soundToggleBtn" class="p-2 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-gray-300 transition flex items-center gap-1 text-xs font-hud" title="効果音 ON/OFF">
+                <span id="soundIcon">🔊</span>
+            </button>
+
+            <!-- Language Toggle (JP / EN) -->
+            <button id="langToggleBtn" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-yellow-300 font-hud font-bold text-xs transition" title="Switch Language / 言語切替">
+                JP / EN
+            </button>
+
+            <!-- Rank & RP -->
+            <div class="hidden md:flex items-center gap-2 bg-white/5 px-3 py-1 rounded-lg border border-white/10">
+                <div class="w-7 h-7 rounded-full border-2 border-sky-400 flex items-center justify-center font-hud font-bold text-xs text-sky-300 bg-sky-950/60" id="hudRank">1</div>
+                <div class="w-20">
+                    <div class="flex justify-between text-[10px] font-hud text-sky-300">
+                        <span>RP</span>
+                        <span id="hudRpText">0/500</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-gray-800 rounded-full overflow-hidden mt-0.5">
+                        <div id="hudRpBar" class="h-full bg-sky-400 transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cash Balance -->
+            <div class="text-right">
+                <div id="hudCash" class="font-hud font-bold text-base sm:text-2xl text-emerald-400 leading-none tracking-tight">
+                    $0
+                </div>
+                <div id="hudProgressText" class="text-[10px] font-hud text-gray-400 uppercase">
+                    0 / 0 PASSED
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== CITY TELEPORT & SEARCH BAR ==================== -->
+    <div class="z-20 bg-[#0e1218]/95 border-b border-white/10 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 backdrop-blur-md">
+        <!-- Preset City Buttons -->
+        <div class="flex items-center gap-1.5 overflow-x-auto max-w-full pb-0.5 sm:pb-0">
+            <span class="text-[10px] font-hud text-gray-400 uppercase mr-1 flex-shrink-0">STAGE:</span>
+            <button data-city="shibuya" class="city-preset-btn px-2.5 py-1 rounded-md bg-yellow-400 text-black font-bold text-xs flex-shrink-0 transition">渋谷</button>
+            <button data-city="narimasu" class="city-preset-btn px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-gray-200 text-xs flex-shrink-0 transition">成増・板橋</button>
+            <button data-city="shinjuku" class="city-preset-btn px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-gray-200 text-xs flex-shrink-0 transition">新宿</button>
+            <button data-city="osaka" class="city-preset-btn px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-gray-200 text-xs flex-shrink-0 transition">大阪・梅田</button>
+            <button data-city="nyc" class="city-preset-btn px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-gray-200 text-xs flex-shrink-0 transition">NYC マンハッタン</button>
+            <button data-city="la" class="city-preset-btn px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-gray-200 text-xs flex-shrink-0 transition">LA ダウンタウン</button>
+            <button data-city="london" class="city-preset-btn px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-gray-200 text-xs flex-shrink-0 transition">ロンドン</button>
+            <button data-city="paris" class="city-preset-btn px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-gray-200 text-xs flex-shrink-0 transition">パリ</button>
+        </div>
+
+        <!-- Custom City / Address Search -->
+        <form id="citySearchForm" class="flex items-center gap-1.5 w-full sm:w-auto">
+            <input id="citySearchInput" type="text" placeholder="好きな都市・駅名を入力 (例: 横浜, ラスベガス, 札幌)" class="flex-1 sm:w-64 bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-yellow-400">
+            <button type="submit" id="citySearchBtn" class="gta-btn px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-black font-bold text-xs flex-shrink-0">
+                都市移動
+            </button>
+        </form>
+    </div>
+
+    <!-- ==================== MAIN WORKSPACE ==================== -->
+    <div class="flex-1 flex relative overflow-hidden">
+
+        <!-- LEFT SIDEBAR: MISSION LIST -->
+        <aside id="sidebar" class="z-[500] absolute lg:relative inset-y-0 left-0 w-80 sm:w-96 bg-[#0b0e13]/95 lg:bg-[#0b0e13]/92 border-r border-white/10 backdrop-blur-xl flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-300 shadow-2xl">
+
+            <!-- Toolbar -->
+            <div class="p-3 border-b border-white/10 grid grid-cols-2 gap-2">
+                <button id="openImportModalBtn" class="gta-btn col-span-2 py-2.5 px-3 rounded-lg bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-300 hover:to-amber-400 text-black font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-yellow-500/20">
+                    <span>＋</span> タスク追加 / Googleタスク貼付
+                </button>
+                <button id="rescatterBtn" class="gta-btn py-2 px-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 text-gray-200 text-xs font-semibold flex items-center justify-center gap-1.5">
+                    <span>🎲</span> 街に再配置
+                </button>
+                <button id="nearestMissionBtn" class="gta-btn py-2 px-2 rounded-lg bg-purple-600/30 hover:bg-purple-600/50 border border-purple-400/40 text-purple-200 text-xs font-semibold flex items-center justify-center gap-1.5">
+                    <span>🏎️</span> 最寄りへ発進
+                </button>
+            </div>
+
+            <!-- Filter Tabs -->
+            <div class="flex px-3 pt-2.5 gap-1.5 text-xs font-hud">
+                <button data-filter="active" class="filter-tab flex-1 py-1.5 rounded-md bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 font-bold">
+                    未完了 (<span id="countActive">0</span>)
+                </button>
+                <button data-filter="completed" class="filter-tab flex-1 py-1.5 rounded-md bg-white/5 text-gray-400 border border-transparent hover:bg-white/10">
+                    クリア済 (<span id="countCompleted">0</span>)
+                </button>
+            </div>
+
+            <!-- Mission List -->
+            <div id="missionList" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
+
+            <!-- Footer -->
+            <div class="p-3 border-t border-white/10 bg-black/40 text-[11px] text-gray-400 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-yellow-400 inline-block"></span>メイン</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>サブ</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>緊急</span>
+                </div>
+                <button id="resetDemoBtn" class="text-gray-500 hover:text-gray-300 underline">初期化</button>
+            </div>
+        </aside>
+
+        <!-- RIGHT AREA: INTERACTIVE REAL-WORLD MAP -->
+        <main class="flex-1 relative bg-[#090c10] overflow-hidden">
+            <div id="map"></div>
+            <div class="map-vignette absolute inset-0"></div>
+
+            <!-- Map Zoom & Fit Controls (Top Right) -->
+            <div class="absolute top-3 right-3 z-[450] flex flex-col gap-1.5">
+                <button id="zoomInBtn" class="w-9 h-9 rounded-lg bg-black/80 hover:bg-black border border-white/15 text-white font-bold text-lg flex items-center justify-center backdrop-blur-md transition" title="拡大">+</button>
+                <button id="zoomOutBtn" class="w-9 h-9 rounded-lg bg-black/80 hover:bg-black border border-white/15 text-white font-bold text-lg flex items-center justify-center backdrop-blur-md transition" title="縮小">−</button>
+                <button id="fitAllBtn" class="w-9 h-9 rounded-lg bg-black/80 hover:bg-black border border-white/15 text-yellow-400 text-xs font-hud flex items-center justify-center backdrop-blur-md transition" title="全マーカー表示">ALL</button>
+            </div>
+
+            <!-- Active Mission Status Pill & Live Car Telemetry (Top Left) -->
+            <div class="absolute top-3 left-3 z-[450] flex flex-col gap-1.5 max-w-[82vw] sm:max-w-sm">
+                <div class="pointer-events-none bg-black/80 backdrop-blur-md border border-white/10 rounded-lg px-3 py-1.5 flex items-center gap-2 shadow-lg">
+                    <span class="w-2 h-2 rounded-full bg-purple-400 animate-ping"></span>
+                    <span id="routeStatusLabel" class="font-hud text-xs text-gray-200 tracking-wider uppercase">GPS STANDBY</span>
+                </div>
+
+                <!-- Live Driving Telemetry Panel (Shown when mission is running) -->
+                <div id="activeTelemetryPanel" class="hidden bg-[#0c0f15]/95 border border-yellow-400/60 backdrop-blur-xl rounded-xl p-3 shadow-2xl">
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                            <span class="text-base">🏎️</span>
+                            <div>
+                                <div class="text-[10px] font-hud text-yellow-400 tracking-wider uppercase">TIME LIMIT</div>
+                                <div id="missionTimerDisplay" class="font-hud font-bold text-xl sm:text-2xl text-white leading-none font-mono">15:00</div>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-[10px] font-hud text-gray-400 uppercase">CURRENT BOUNTY</div>
+                            <div id="liveRewardDisplay" class="font-hud font-bold text-base sm:text-lg text-emerald-400 leading-none">$750</div>
+                            <div id="livePenaltyTag" class="hidden text-[10px] font-hud text-rose-400 font-bold mt-0.5">延長ペナルティ適用中</div>
+                        </div>
+                    </div>
+
+                    <!-- Car Route Progress Bar -->
+                    <div class="mt-2.5">
+                        <div class="flex justify-between text-[10px] font-hud text-gray-400 mb-1">
+                            <span id="carSpeedLabel">CRUISING • 48 KM/H</span>
+                            <span id="carProgressPct">0%</span>
+                        </div>
+                        <div class="w-full h-2 bg-gray-800 rounded-full overflow-hidden border border-white/10">
+                            <div id="carProgressBar" class="h-full bg-gradient-to-r from-purple-500 via-yellow-400 to-emerald-400 transition-all duration-150" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Controls: 10s Demo Test & Follow Car -->
+                    <div class="mt-2.5 flex items-center justify-between gap-1.5">
+                        <button id="demoTenSecBtn" class="gta-btn flex-1 py-1.5 px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 text-[11px] font-hud font-bold">
+                            ⚡ 10秒テスト圧縮
+                        </button>
+                        <button id="followCarToggleBtn" class="gta-btn py-1.5 px-2.5 rounded-lg bg-yellow-400/20 border border-yellow-400/40 text-yellow-300 text-[11px] font-hud font-bold">
+                            🎥 車追尾: ON
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Selected Mission Floating Brief Card -->
+            <div id="missionCard" class="hidden absolute bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:w-96 z-[460] bg-[#0c0f15]/95 border-l-4 border-yellow-400 rounded-xl shadow-2xl backdrop-blur-xl p-4">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <span id="cardBadge" class="text-[10px] font-hud font-bold px-2 py-0.5 rounded bg-yellow-400/20 text-yellow-300 uppercase">MAIN MISSION</span>
+                            <span id="cardCityTag" class="text-[11px] font-hud text-gray-400 uppercase">SHIBUYA</span>
+                        </div>
+                        <h2 id="cardTitle" class="font-bold text-base sm:text-lg text-white leading-snug">ミッションタイトル</h2>
+                    </div>
+                    <button id="closeCardBtn" class="text-gray-400 hover:text-white p-1">✕</button>
+                </div>
+
+                <p id="cardNotes" class="text-xs text-gray-400 mt-1.5 line-clamp-2"></p>
+
+                <!-- Duration Adjuster Bar -->
+                <div class="mt-3 bg-black/50 rounded-lg p-2.5 border border-white/10">
+                    <div class="flex items-center justify-between text-xs mb-1.5">
+                        <span class="text-gray-400 font-hud">⏱ 制限時間 (車が走る時間)</span>
+                        <span id="cardDurationLabel" class="font-hud font-bold text-yellow-400 text-sm">15 分</span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button data-mins="5" class="card-dur-btn flex-1 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-hud text-gray-200">5分</button>
+                        <button data-mins="15" class="card-dur-btn flex-1 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-hud text-gray-200">15分</button>
+                        <button data-mins="25" class="card-dur-btn flex-1 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-hud text-gray-200">25分</button>
+                        <button data-mins="45" class="card-dur-btn flex-1 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-hud text-gray-200">45分</button>
+                        <button data-mins="0.1667" class="card-dur-btn flex-1 py-1 rounded bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-[11px] font-hud text-sky-300 font-bold" title="10秒で車をゴールまで走らせるデモ">10秒</button>
+                    </div>
+                </div>
+
+                <!-- Real Road Route Telemetry -->
+                <div class="mt-2.5 flex items-center justify-between text-xs font-hud bg-white/5 rounded-lg px-3 py-2 border border-white/10">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-emerald-400 font-bold" id="cardRewardCash">+$500</span>
+                        <span class="text-sky-400 font-bold" id="cardRewardRp">+200 RP</span>
+                    </div>
+                    <div class="text-right text-purple-300 font-bold" id="cardRouteInfo">
+                        GPS: ルート計算中...
+                    </div>
+                </div>
+
+                <div class="mt-3 flex gap-2">
+                    <button id="startMissionBtn" class="gta-btn flex-1 py-2.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-black font-bold text-xs sm:text-sm uppercase tracking-wide flex items-center justify-center gap-1.5">
+                        <span>🏎️</span> 発進 (START)
+                    </button>
+                    <button id="completeMissionBtn" class="gta-btn flex-1 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs sm:text-sm uppercase tracking-wide flex items-center justify-center gap-1.5">
+                        <span>✔</span> MISSION PASSED
+                    </button>
+                </div>
+            </div>
+
+            <!-- GTA Bottom Subtitle Bar -->
+            <div id="gtaSubtitleBox" class="hidden absolute bottom-24 sm:bottom-6 left-1/2 -translate-x-1/2 z-[450] pointer-events-none w-[92%] max-w-xl text-center">
+                <p id="gtaSubtitleText" class="gta-subtitle text-sm sm:text-base font-bold text-white tracking-wide"></p>
+            </div>
+        </main>
+    </div>
+
+    <!-- ==================== MISSION PASSED OVERLAY ==================== -->
+    <div id="missionPassedOverlay" class="hidden fixed inset-0 z-[900] pointer-events-none flex items-center justify-center bg-black/45 backdrop-blur-[2px]">
+        <div id="missionPassedBox" class="text-center px-6 py-8">
+            <div class="font-gta text-6xl sm:text-8xl tracking-widest text-transparent bg-clip-text bg-gradient-to-b from-yellow-200 via-yellow-400 to-amber-600 drop-shadow-[0_6px_24px_rgba(250,204,21,0.7)]">
+                MISSION PASSED
+            </div>
+            <div id="passedSubTitle" class="text-white font-bold text-base sm:text-xl mt-1 drop-shadow-md"></div>
+            <div id="passedBonusTag" class="mt-1.5 text-xs sm:text-sm font-hud font-bold text-amber-300 tracking-wider"></div>
+            <div class="mt-3 flex items-center justify-center gap-6 font-hud text-xl sm:text-2xl font-bold">
+                <span id="passedCash" class="text-emerald-400 drop-shadow-md">+$500</span>
+                <span id="passedRp" class="text-sky-400 drop-shadow-md">+200 RP</span>
+            </div>
+            <div id="passedNextHint" class="mt-3 text-xs font-hud text-purple-300 tracking-wider uppercase"></div>
+        </div>
+    </div>
+
+    <!-- ==================== TIME EXPIRED / DECISION MODAL ==================== -->
+    <div id="timeExpiredModal" class="hidden fixed inset-0 z-[880] flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+        <div class="bg-[#140d10] border-2 border-rose-500 animate-urgent-border rounded-2xl w-full max-w-md p-6 text-center shadow-2xl">
+            <div class="inline-block px-3 py-1 rounded-full bg-rose-500/20 text-rose-400 font-hud text-xs font-bold tracking-widest uppercase mb-2">
+                ⚠️ TIME LIMIT REACHED
+            </div>
+            <h3 class="font-gta text-4xl sm:text-5xl text-white tracking-wider">制限時間オーバー！</h3>
+            <p id="expiredMissionTitle" class="text-sm text-gray-300 font-bold mt-1">タスク名</p>
+            <p class="text-xs text-gray-400 mt-2 leading-relaxed">
+                車両が目的地に到着する前にタイムアップしました。<br>
+                報酬を削って延長戦に持ち込むか、ミッション失敗（リトライ）を選択してください。
+            </p>
+
+            <!-- Penalty Preview -->
+            <div class="mt-4 bg-black/60 border border-white/10 rounded-xl p-3 flex items-center justify-around font-hud">
+                <div>
+                    <div class="text-[10px] text-gray-400">現在の報酬</div>
+                    <div id="expiredCurrentCash" class="text-base text-gray-400 line-through">$750</div>
+                </div>
+                <div class="text-rose-400 font-bold">→ -30% →</div>
+                <div>
+                    <div class="text-[10px] text-amber-400">延長後の報酬</div>
+                    <div id="expiredReducedCash" class="text-lg font-bold text-amber-400">$525</div>
+                </div>
+            </div>
+
+            <div class="mt-5 space-y-2.5">
+                <button id="extendFiveBtn" class="gta-btn w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold text-sm flex items-center justify-center gap-2">
+                    <span>⏱</span> +5分 延長して続行する（報酬 -30%）
+                </button>
+                <button id="extendTenBtn" class="gta-btn w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-amber-300 font-bold text-xs flex items-center justify-center gap-2">
+                    <span>⏱</span> +10分 延長して続行する（報酬 -30%）
+                </button>
+                <button id="confirmFailBtn" class="gta-btn w-full py-2.5 rounded-xl bg-rose-600/30 hover:bg-rose-600 text-rose-200 hover:text-white border border-rose-500/50 font-bold text-xs uppercase tracking-wider">
+                    💀 諦めて MISSION FAILED にする
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MISSION FAILED OVERLAY ==================== -->
+    <div id="missionFailedOverlay" class="hidden fixed inset-0 z-[910] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="text-center max-w-md w-full bg-[#120b0d]/95 border border-rose-500/40 rounded-2xl p-6 shadow-2xl">
+            <div class="font-gta text-6xl sm:text-7xl tracking-widest text-rose-500 drop-shadow-[0_6px_24px_rgba(239,68,68,0.75)]">
+                MISSION FAILED
+            </div>
+            <div id="failedSubTitle" class="text-white font-bold text-sm sm:text-base mt-2"></div>
+            <p class="text-xs text-gray-400 mt-1">時間内にタスクを完了できませんでした。</p>
+
+            <div class="mt-6 flex gap-3">
+                <button id="retryMissionBtn" class="gta-btn flex-1 py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-black font-bold text-sm uppercase tracking-wider">
+                    🔄 RETRY (再挑戦)
+                </button>
+                <button id="dismissFailBtn" class="gta-btn flex-1 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-gray-200 font-bold text-sm">
+                    マップへ戻る
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toastContainer" class="fixed bottom-4 left-4 z-[850] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== TASK ADD / BULK IMPORT MODAL ==================== -->
+    <div id="importModal" class="hidden fixed inset-0 z-[800] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="bg-[#11151c] border border-white/15 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between bg-black/40">
+                <h3 class="font-gta text-2xl tracking-wider text-yellow-400">MISSION DISPATCH</h3>
+                <button id="closeModalBtn" class="text-gray-400 hover:text-white text-xl leading-none p-1">✕</button>
+            </div>
+
+            <div class="flex border-b border-white/10 text-xs sm:text-sm font-bold bg-black/20">
+                <button data-tab="bulk" id="tabBtnBulk" class="modal-tab flex-1 py-3 text-yellow-400 border-b-2 border-yellow-400">一括貼付</button>
+                <button data-tab="single" id="tabBtnSingle" class="modal-tab flex-1 py-3 text-gray-400 hover:text-white">1件追加</button>
+                <button data-tab="api" id="tabBtnApi" class="modal-tab flex-1 py-3 text-gray-400 hover:text-white">Google連携</button>
+            </div>
+
+            <div class="p-5 overflow-y-auto space-y-4">
+                <!-- TAB 1: Bulk Paste -->
+                <div id="tab-bulk" class="modal-tab-content space-y-3">
+                    <p class="text-xs text-gray-300 leading-relaxed">
+                        Googleタスクのリストを貼り付けてください。行末に「<code class="text-yellow-300">20分</code>」と書けばその時間を設定し、書いていない行は<strong>AIルールで所要時間を自動見積もり</strong>します。
+                    </p>
+                    <textarea id="bulkTaskInput" rows="6" placeholder="例：&#10;溜まったメールの返信 10分&#10;企画書のドラフト作成&#10;クライアントへの見積書送付 25分&#10;経費精算の入力" class="w-full bg-black/50 border border-white/15 rounded-lg p-3 text-sm text-white focus:outline-none focus:border-yellow-400"></textarea>
+                    <div class="flex items-center gap-2 text-xs text-gray-400">
+                        <input type="checkbox" id="bulkReplaceCheck" class="rounded bg-black border-white/20 accent-yellow-400">
+                        <label for="bulkReplaceCheck">既存の未完了ミッションを置き換える</label>
+                    </div>
+                    <button id="submitBulkTaskBtn" class="gta-btn w-full py-3 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-black font-bold text-sm">
+                        マップに展開してGPSルートを引く
+                    </button>
+                </div>
+
+                <!-- TAB 2: Single Add -->
+                <div id="tab-single" class="modal-tab-content hidden space-y-3">
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">ミッション名（タスク内容）*</label>
+                        <input id="inputTaskTitle" type="text" placeholder="例：見積書を送付する" class="w-full bg-black/50 border border-white/15 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-yellow-400">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">メモ・詳細</label>
+                        <input id="inputTaskNotes" type="text" placeholder="例：15時までに送信" class="w-full bg-black/50 border border-white/15 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-yellow-400">
+                    </div>
+
+                    <!-- Duration Mode: Auto vs Manual -->
+                    <div class="bg-black/40 border border-white/10 rounded-xl p-3 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs text-gray-300 font-bold">⏱ 制限時間の設定方法</span>
+                            <div class="flex rounded-lg overflow-hidden border border-white/15 text-[11px] font-bold">
+                                <button type="button" id="durModeAutoBtn" class="px-2.5 py-1 bg-yellow-400 text-black">自動見積もり</button>
+                                <button type="button" id="durModeManualBtn" class="px-2.5 py-1 bg-white/5 text-gray-300">手動指定</button>
+                            </div>
+                        </div>
+                        <div id="autoEstimatePreview" class="text-xs text-sky-300 font-hud">
+                            🤖 タスク名から自動見積もり: <span id="autoEstimateValue" class="font-bold text-yellow-400">15 分</span>
+                        </div>
+                        <div id="manualDurationBox" class="hidden flex items-center gap-2">
+                            <input id="inputTaskMinutes" type="number" min="1" max="240" value="20" class="w-24 bg-black/60 border border-white/20 rounded-lg px-3 py-1.5 text-sm text-white font-hud">
+                            <span class="text-xs text-gray-400">分</span>
+                            <div class="flex gap-1 ml-auto">
+                                <button type="button" data-preset="10" class="modal-min-preset px-2 py-1 rounded bg-white/10 text-xs font-hud">10m</button>
+                                <button type="button" data-preset="25" class="modal-min-preset px-2 py-1 rounded bg-white/10 text-xs font-hud">25m</button>
+                                <button type="button" data-preset="45" class="modal-min-preset px-2 py-1 rounded bg-white/10 text-xs font-hud">45m</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs text-gray-400 mb-1">種別</label>
+                            <select id="inputTaskType" class="w-full bg-black/50 border border-white/15 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:border-yellow-400">
+                                <option value="main">メイン (黄)</option>
+                                <option value="side">サブ / 雑務 (青)</option>
+                                <option value="urgent">緊急 (赤)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-400 mb-1">基本報酬額</label>
+                            <select id="inputTaskReward" class="w-full bg-black/50 border border-white/15 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:border-yellow-400">
+                                <option value="350">$350 (軽め)</option>
+                                <option value="750" selected>$750 (標準)</option>
+                                <option value="1500">$1,500 (重要)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button id="submitSingleTaskBtn" class="gta-btn w-full py-3 mt-2 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-black font-bold text-sm">
+                        現在の都市に配置する
+                    </button>
+                </div>
+
+                <!-- TAB 3: Google Tasks API Sync (Works seamlessly on GitHub Pages) -->
+                <div id="tab-api" class="modal-tab-content hidden space-y-3.5">
+                    <div id="apiInfoBox" class="p-3 rounded-lg bg-sky-950/40 border border-sky-500/30 text-xs text-sky-200 leading-relaxed">
+                        <strong>GitHub Pages 公開後にワンクリック同期：</strong><br>
+                        Google CloudのOAuthクライアントIDを一度保存すれば、今日のGoogleタスクを直接読み込んで道路網に配置できます。
+                    </div>
+                    <div>
+                        <label id="apiClientIdLabel" class="block text-xs text-gray-400 mb-1">Google OAuth クライアントID（ブラウザ自動保存）</label>
+                        <input id="googleClientIdInput" type="text" placeholder="1234567890-xxxx.apps.googleusercontent.com" class="w-full bg-black/50 border border-white/15 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-400">
+                    </div>
+                    <div class="flex items-center justify-between gap-2 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-[11px]">
+                        <div class="truncate text-gray-400">
+                            <span id="apiOriginPrefix" class="text-gray-500">承認済みJS生成元: </span>
+                            <code id="currentOriginText" class="text-sky-300 font-mono"></code>
+                        </div>
+                        <button id="copyOriginBtn" type="button" class="flex-shrink-0 px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-gray-200 font-semibold transition">
+                            コピー
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs text-gray-400">
+                        <input type="checkbox" id="apiOnlyTodayCheck" checked class="rounded bg-black border-white/20 accent-sky-400">
+                        <label id="apiOnlyTodayLabel" for="apiOnlyTodayCheck">今日が期限（または期限なし）のタスクのみ取得</label>
+                    </div>
+                    <button id="googleLoginSyncBtn" class="gta-btn w-full py-3 rounded-lg bg-white hover:bg-gray-100 text-gray-900 font-bold text-sm flex items-center justify-center gap-2.5 shadow-lg">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24">
+                            <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+                            <path fill="#34A853" d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"/>
+                            <path fill="#FBBC05" d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z"/>
+                            <path fill="#EA4335" d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+                        </svg>
+                        <span id="googleLoginBtnText">Googleでログインして同期</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== APPLICATION LOGIC ==================== -->
+    <script>
+        /**
+         * WORLDWIDE GTA TASK NAVIGATOR (TIME-ATTACK EDITION)
+         * - Real-world CartoDB Dark Matter map via Leaflet.js
+         * - Real road routes via OSRM API
+         * - Sports car drives smoothly along the actual road geometry toward the destination
+         *   in real time proportional to elapsed / target duration.
+         * - Early finish grants a Time Bonus; timeout triggers Extension (-30% bounty) or MISSION FAILED.
+         */
+
+        // ==========================================
+        // 1. PRESET CITIES & SAMPLE TASKS
+        // ==========================================
+        const PRESET_CITIES = {
+            shibuya:  { name: "TOKYO / SHIBUYA", lat: 35.6595, lng: 139.7004, zoom: 14 },
+            narimasu: { name: "ITABASHI / NARIMASU", lat: 35.7766, lng: 139.6315, zoom: 14 },
+            shinjuku: { name: "TOKYO / SHINJUKU", lat: 35.6938, lng: 139.7034, zoom: 14 },
+            osaka:    { name: "OSAKA / UMEDA", lat: 34.7025, lng: 135.4959, zoom: 14 },
+            nyc:      { name: "NEW YORK / MANHATTAN", lat: 40.7549, lng: -73.9840, zoom: 14 },
+            la:       { name: "LOS ANGELES / DOWNTOWN", lat: 34.0488, lng: -118.2518, zoom: 14 },
+            london:   { name: "LONDON / WESTMINSTER", lat: 51.5074, lng: -0.1278, zoom: 14 },
+            paris:    { name: "PARIS / CENTRAL", lat: 48.8584, lng: 2.3470, zoom: 14 }
+        };
+
+        const SAMPLE_TASKS = [
+            { title: "溜まっているメール・チャットを即レスで片付ける", notes: "まずは10分で終わる軽めのサブクエストから勢いをつける。", type: "side", reward: 400, durationMin: 10 },
+            { title: "今日のメイン企画書・資料の骨格を60%まで作る", notes: "完璧主義を捨てて、制限時間内に最後まで一気に書き切る。", type: "main", reward: 1200, durationMin: 30 },
+            { title: "重要クライアントへ進捗報告とスケジュール送信", notes: "添付ファイルの確認を忘れずに。", type: "urgent", reward: 1000, durationMin: 15 },
+            { title: "経費精算・領収書データの入力を終わらせる", notes: "BGMをかけながら淡々と処理する。", type: "side", reward: 350, durationMin: 10 },
+            { title: "明日のタスクを3つだけ書き出してマーカーをセット", notes: "翌朝迷わずスタートダッシュを切るための準備。", type: "main", reward: 600, durationMin: 5 }
+        ];
+
+        const STORAGE_KEY = 'worldwide_gta_tasks_v2';
+        const CLIENT_ID_STORAGE_KEY = 'worldwide_gta_google_client_id';
+        let gisTokenClient = null;
+
+        // ==========================================
+        // 1.5. BILINGUAL I18N DICTIONARY (JA / EN)
+        // ==========================================
+        const I18N = {
+            ja: {
+                searchPlaceholder: '好きな都市・駅名を入力 (例: 横浜, ラスベガス, 札幌)',
+                searchBtn: '都市移動',
+                addTaskBtn: '<span>＋</span> タスク追加 / Googleタスク連携',
+                rescatterBtn: '<span>🎲</span> 街に再配置',
+                nearestBtn: '<span>🏎️</span> 最寄りへ発進',
+                resetBtn: '初期化',
+                tabActive: '未完了',
+                tabCompleted: 'クリア済',
+                demoTenSec: '⚡ 10秒テスト圧縮',
+                followOn: '🎥 車追尾: ON',
+                followOff: '🎥 車追尾: OFF',
+                startBtn: '<span>🏎️</span> 発進 (START)',
+                completeBtn: '<span>✔</span> MISSION PASSED',
+                tabBulk: '一括貼付',
+                tabSingle: '1件追加',
+                tabApi: 'Google連携',
+                submitBulk: 'マップに展開してGPSルートを引く',
+                submitSingle: '現在の都市に配置する',
+                apiOriginPrefix: '承認済みJS生成元: ',
+                copyBtn: 'コピー',
+                apiOnlyToday: '今日が期限（または期限なし）のタスクのみ取得',
+                googleLogin: 'Googleでログインして同期',
+                extendFive: '<span>⏱</span> +5分 延長して続行する（報酬 -30%）',
+                extendTen: '<span>⏱</span> +10分 延長して続行する（報酬 -30%）',
+                confirmFail: '💀 諦めて MISSION FAILED にする',
+                retryBtn: '🔄 RETRY (再挑戦)',
+                dismissFail: 'マップへ戻る'
+            },
+            en: {
+                searchPlaceholder: 'Enter any city or station (e.g. Tokyo, Miami, Berlin)',
+                searchBtn: 'TELEPORT',
+                addTaskBtn: '<span>＋</span> Add Task / Google Tasks Sync',
+                rescatterBtn: '<span>🎲</span> Re-scatter',
+                nearestBtn: '<span>🏎️</span> Nearest Go',
+                resetBtn: 'Reset',
+                tabActive: 'ACTIVE',
+                tabCompleted: 'PASSED',
+                demoTenSec: '⚡ 10s Speed Test',
+                followOn: '🎥 Cam Follow: ON',
+                followOff: '🎥 Cam Follow: OFF',
+                startBtn: '<span>🏎️</span> START DRIVE',
+                completeBtn: '<span>✔</span> MISSION PASSED',
+                tabBulk: 'Bulk Paste',
+                tabSingle: 'Single Add',
+                tabApi: 'Google Sync',
+                submitBulk: 'Deploy to City Street Grid',
+                submitSingle: 'Place on Current City Map',
+                apiOriginPrefix: 'Authorized JS Origin: ',
+                copyBtn: 'Copy',
+                apiOnlyToday: 'Only fetch tasks due today (or without due date)',
+                googleLogin: 'Sign in with Google & Sync',
+                extendFive: '<span>⏱</span> Extend +5 min (-30% Bounty)',
+                extendTen: '<span>⏱</span> Extend +10 min (-30% Bounty)',
+                confirmFail: '💀 Give up (MISSION FAILED)',
+                retryBtn: '🔄 RETRY MISSION',
+                dismissFail: 'Back to Map'
+            }
+        };
+
+        function applyLanguage() {
+            const dict = I18N[state.lang] || I18N.ja;
+            document.documentElement.lang = state.lang;
+            document.getElementById('langToggleBtn').textContent = state.lang === 'ja' ? 'EN' : '日本語';
+            document.getElementById('citySearchInput').placeholder = dict.searchPlaceholder;
+            document.getElementById('citySearchBtn').textContent = dict.searchBtn;
+            document.getElementById('openImportModalBtn').innerHTML = dict.addTaskBtn;
+            document.getElementById('rescatterBtn').innerHTML = dict.rescatterBtn;
+            document.getElementById('nearestMissionBtn').innerHTML = dict.nearestBtn;
+            document.getElementById('resetDemoBtn').textContent = dict.resetBtn;
+            document.getElementById('demoTenSecBtn').textContent = dict.demoTenSec;
+            document.getElementById('followCarToggleBtn').textContent = state.followCar ? dict.followOn : dict.followOff;
+            document.getElementById('startMissionBtn').innerHTML = dict.startBtn;
+            document.getElementById('completeMissionBtn').innerHTML = dict.completeBtn;
+            document.getElementById('tabBtnBulk').textContent = dict.tabBulk;
+            document.getElementById('tabBtnSingle').textContent = dict.tabSingle;
+            document.getElementById('tabBtnApi').textContent = dict.tabApi;
+            document.getElementById('submitBulkTaskBtn').textContent = dict.submitBulk;
+            document.getElementById('submitSingleTaskBtn').textContent = dict.submitSingle;
+            document.getElementById('apiOriginPrefix').textContent = dict.apiOriginPrefix;
+            document.getElementById('copyOriginBtn').textContent = dict.copyBtn;
+            document.getElementById('apiOnlyTodayLabel').textContent = dict.apiOnlyToday;
+            document.getElementById('googleLoginBtnText').textContent = dict.googleLogin;
+            document.getElementById('extendFiveBtn').innerHTML = dict.extendFive;
+            document.getElementById('extendTenBtn').innerHTML = dict.extendTen;
+            document.getElementById('confirmFailBtn').textContent = dict.confirmFail;
+            document.getElementById('retryMissionBtn').textContent = dict.retryBtn;
+            document.getElementById('dismissFailBtn').textContent = dict.dismissFail;
+
+            const activeCount = state.tasks.filter(t => !t.completed).length;
+            const completedCount = state.tasks.filter(t => t.completed).length;
+            const activeTab = document.querySelector('[data-filter="active"]');
+            const compTab = document.querySelector('[data-filter="completed"]');
+            if (activeTab) activeTab.innerHTML = `${dict.tabActive} (<span id="countActive">${activeCount}</span>)`;
+            if (compTab) compTab.innerHTML = `${dict.tabCompleted} (<span id="countCompleted">${completedCount}</span>)`;
+        }
+
+        // ==========================================
+        // 2. AUTO-ESTIMATE DURATION ENGINE
+        // ==========================================
+        function estimateTaskDurationMinutes(title) {
+            const text = title.trim();
+            // Check explicit minute notation like "20分" or "30m" or "1時間"
+            const hourMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:時間|h|hr)/i);
+            if (hourMatch) {
+                return Math.max(5, Math.min(240, Math.round(parseFloat(hourMatch[1]) * 60)));
+            }
+            const minMatch = text.match(/(\d+)\s*(?:分|m|min)/i);
+            if (minMatch) {
+                return Math.max(1, Math.min(240, parseInt(minMatch[1], 10)));
+            }
+
+            // Keyword heuristics
+            if (/メール|返信|連絡|電話|確認|チェック|整理|提出|申請|予約/.test(text)) return 10;
+            if (/企画|資料|設計|開発|実装|記事|執筆|分析|動画|デザイン|構成|提案/.test(text)) return 30;
+            if (/会議|ミーティング|MTG|打ち合わせ|レビュー/.test(text)) return 25;
+            if (text.length <= 10) return 10;
+            if (text.length >= 24) return 25;
+            return 15;
+        }
+
+        function formatDurationLabel(mins) {
+            if (mins < 1) {
+                return `${Math.round(mins * 60)} 秒 (デモ)`;
+            }
+            return `${Math.round(mins)} 分`;
+        }
+
+        // ==========================================
+        // 3. STATE & MAP INSTANCES
+        // ==========================================
+        const state = {
+            city: { ...PRESET_CITIES.shibuya },
+            playerPos: { lat: PRESET_CITIES.shibuya.lat, lng: PRESET_CITIES.shibuya.lng },
+            tasks: [],
+            selectedTaskId: null,
+            activeTaskId: null,
+            activeStartTime: null,
+            activeDurationMs: 0,
+            activeBaseReward: 0,
+            activeCurrentReward: 0,
+            extensionCount: 0,
+            isTimeExpiredPaused: false,
+            filter: 'active',
+            cash: 0,
+            rp: 0,
+            rank: 1,
+            soundEnabled: true,
+            autoNextGps: true,
+            followCar: true,
+            singleDurationMode: 'auto',
+            lang: (navigator.language && navigator.language.toLowerCase().startsWith('ja')) ? 'ja' : 'en'
+        };
+
+        let map = null;
+        let playerMarker = null;
+        let carMarker = null;
+        let taskMarkersLayer = null;
+        let routeLayerGroup = null;
+        let cityStreetNetworkLayer = null;
+        let currentRouteRequestId = 0;
+        let tileLoadErrors = 0;
+
+        // Current active road path & cumulative distances for smooth car interpolation
+        let currentRouteLatLngs = [];
+        let currentRouteCumDist = [];
+        let currentRouteTotalDist = 0;
+
+        // ==========================================
+        // 4. LEAFLET MAP & VEHICLE MARKERS
+        // ==========================================
+        function initMap() {
+            map = L.map('map', {
+                center: [state.city.lat, state.city.lng],
+                zoom: state.city.zoom,
+                zoomControl: false,
+                attributionControl: true
+            });
+
+            const darkTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                subdomains: 'abcd',
+                maxZoom: 19
+            });
+
+            // Detect if sandbox blocks external map tiles and draw vector street network automatically
+            darkTiles.on('tileerror', () => {
+                tileLoadErrors++;
+                if (tileLoadErrors === 2) {
+                    drawCityVectorRoads(state.city.lat, state.city.lng);
+                }
+            });
+            darkTiles.addTo(map);
+
+            cityStreetNetworkLayer = L.layerGroup().addTo(map);
+            routeLayerGroup = L.layerGroup().addTo(map);
+            taskMarkersLayer = L.layerGroup().addTo(map);
+
+            // Always fetch real street geometry around the city so roads are visible even in strict iframes
+            drawCityVectorRoads(state.city.lat, state.city.lng);
+
+            // Player White Arrow Icon
+            const playerIcon = L.divIcon({
+                className: 'gta-blip-wrapper',
+                html: `
+                    <div class="player-blip">
+                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+                            <polygon points="12,2 21,21 12,16 3,21" fill="#ffffff" stroke="#000000" stroke-width="2.2" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                `,
+                iconSize: [28, 28],
+                iconAnchor: [14, 14]
+            });
+
+            playerMarker = L.marker([state.playerPos.lat, state.playerPos.lng], {
+                icon: playerIcon,
+                zIndexOffset: 950
+            }).addTo(map);
+
+            // Sports Car Icon (Hidden until a mission starts)
+            const carIcon = L.divIcon({
+                className: 'gta-blip-wrapper',
+                html: `
+                    <div id="carSvgContainer" class="gta-car-blip">
+                        <svg width="34" height="34" viewBox="0 0 40 40" fill="none">
+                            <!-- Headlight beams -->
+                            <path d="M14 8L10 0H17L16 8H14Z" fill="rgba(254, 240, 138, 0.55)"/>
+                            <path d="M26 8L30 0H23L24 8H26Z" fill="rgba(254, 240, 138, 0.55)"/>
+                            <!-- Car Body -->
+                            <rect x="11" y="6" width="18" height="28" rx="5" fill="#facc15" stroke="#090c10" stroke-width="2.2"/>
+                            <!-- Windshield & Rear Window -->
+                            <path d="M13.5 13H26.5L25 18H15L13.5 13Z" fill="#0f172a"/>
+                            <path d="M14.5 26H25.5L24.5 29.5H15.5L14.5 26Z" fill="#0f172a"/>
+                            <!-- Racing Stripe -->
+                            <rect x="18.5" y="6.5" width="3" height="27" fill="#090c10" opacity="0.65"/>
+                            <!-- Tail lights -->
+                            <rect x="12.5" y="32.5" width="4" height="1.8" rx="0.8" fill="#ef4444"/>
+                            <rect x="23.5" y="32.5" width="4" height="1.8" rx="0.8" fill="#ef4444"/>
+                        </svg>
+                    </div>
+                `,
+                iconSize: [36, 36],
+                iconAnchor: [18, 18]
+            });
+
+            carMarker = L.marker([state.playerPos.lat, state.playerPos.lng], {
+                icon: carIcon,
+                zIndexOffset: 1200
+            });
+        }
+
+        // ==========================================
+        // 5. REAL STREET SCATTERING & OSRM ROUTING
+        // ==========================================
+        /**
+         * Fetches real surrounding road geometry via Overpass API (with procedural OSRM road mesh fallback)
+         * so the city street map is always crisp and visible even when raster tiles are blocked in sandboxed previews.
+         */
+        async function drawCityVectorRoads(centerLat, centerLng) {
+            if (!cityStreetNetworkLayer) return;
+            cityStreetNetworkLayer.clearLayers();
+
+            // 1. Draw tactical radar rings & major cross-arterials immediately
+            [600, 1200, 1800].forEach(radiusM => {
+                L.circle([centerLat, centerLng], {
+                    radius: radiusM,
+                    color: '#38bdf8',
+                    weight: 1,
+                    opacity: 0.14,
+                    fill: false,
+                    dashArray: '4, 8',
+                    interactive: false
+                }).addTo(cityStreetNetworkLayer);
+            });
+
+            // 2. Fetch real city roads from OpenStreetMap Overpass API
+            try {
+                const query = `[out:json][timeout:8];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary)$"](around:2200,${centerLat},${centerLng});way["waterway"~"^(river|canal)$"](around:2200,${centerLat},${centerLng}););out geom;`;
+                const res = await fetch('https://overpass-api.de/api/interpreter', {
+                    method: 'POST',
+                    body: 'data=' + encodeURIComponent(query)
+                });
+                if (!res.ok) throw new Error('Overpass unavailable');
+                const data = await res.json();
+
+                if (data.elements && data.elements.length > 0) {
+                    data.elements.forEach(el => {
+                        if (!el.geometry || el.geometry.length < 2) return;
+                        const coords = el.geometry.map(g => [g.lat, g.lon]);
+                        const isWater = el.tags && el.tags.waterway;
+                        const hw = el.tags && el.tags.highway;
+
+                        if (isWater) {
+                            L.polyline(coords, {
+                                color: '#0ea5e9',
+                                weight: 10,
+                                opacity: 0.28,
+                                interactive: false
+                            }).addTo(cityStreetNetworkLayer);
+                        } else {
+                            const isMajor = hw === 'motorway' || hw === 'trunk' || hw === 'primary';
+                            L.polyline(coords, {
+                                color: isMajor ? '#64748b' : '#334155',
+                                weight: isMajor ? 4 : 2.2,
+                                opacity: isMajor ? 0.72 : 0.55,
+                                interactive: false
+                            }).addTo(cityStreetNetworkLayer);
+                        }
+                    });
+                    return;
+                }
+            } catch (e) {
+                // Fallback: build real road web using OSRM routes between radial points
+                const spokes = 8;
+                const pts = [];
+                for (let i = 0; i < spokes; i++) {
+                    const angle = (i / spokes) * Math.PI * 2;
+                    const dLat = (1.6 * Math.cos(angle)) / 111.32;
+                    const dLng = (1.6 * Math.sin(angle)) / (111.32 * Math.cos(centerLat * Math.PI / 180));
+                    pts.push([centerLat + dLat, centerLng + dLng]);
+                }
+                for (let i = 0; i < pts.length; i++) {
+                    const next = pts[(i + 1) % pts.length];
+                    try {
+                        const rUrl = `https://router.project-osrm.org/route/v1/driving/${pts[i][1].toFixed(5)},${pts[i][0].toFixed(5)};${next[1].toFixed(5)},${next[0].toFixed(5)}?overview=full&geometries=geojson`;
+                        const rRes = await fetch(rUrl);
+                        const rData = await rRes.json();
+                        if (rData.routes && rData.routes[0]) {
+                            const latLngs = rData.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+                            L.polyline(latLngs, { color: '#475569', weight: 3, opacity: 0.65, interactive: false }).addTo(cityStreetNetworkLayer);
+                        }
+                    } catch (err) {}
+                }
+            }
+        }
+
+        function generateOffsetCoords(centerLat, centerLng, minKm = 0.5, maxKm = 2.2) {
+            const radiusKm = minKm + Math.random() * (maxKm - minKm);
+            const angle = Math.random() * Math.PI * 2;
+            const dLat = (radiusKm * Math.cos(angle)) / 111.32;
+            const dLng = (radiusKm * Math.sin(angle)) / (111.32 * Math.cos(centerLat * Math.PI / 180));
+            return { lat: centerLat + dLat, lng: centerLng + dLng };
+        }
+
+        async function snapToNearestRoad(lat, lng) {
+            try {
+                const url = `https://router.project-osrm.org/nearest/v1/driving/${lng.toFixed(6)},${lat.toFixed(6)}?number=1`;
+                const res = await fetch(url);
+                if (!res.ok) return { lat, lng };
+                const data = await res.json();
+                if (data.waypoints && data.waypoints[0] && data.waypoints[0].location) {
+                    return {
+                        lng: data.waypoints[0].location[0],
+                        lat: data.waypoints[0].location[1]
+                    };
+                }
+            } catch (e) {}
+            return { lat, lng };
+        }
+
+        async function scatterTasksAroundCity(centerLat, centerLng, onlyActive = true) {
+            document.getElementById('routeStatusLabel').textContent = 'SCATTERING ON STREET GRID...';
+            const targets = state.tasks.filter(t => !onlyActive || !t.completed);
+
+            await Promise.all(targets.map(async (task) => {
+                const raw = generateOffsetCoords(centerLat, centerLng, 0.45, 2.1);
+                const snapped = await snapToNearestRoad(raw.lat, raw.lng);
+                task.lat = snapped.lat;
+                task.lng = snapped.lng;
+            }));
+
+            saveState();
+            renderMapMarkers();
+            renderMissionList();
+
+            const nextTask = findNearestRemainingTask();
+            if (nextTask) {
+                selectTask(nextTask.id, false);
+            } else {
+                clearGpsRoute();
+            }
+        }
+
+        function buildRouteMetrics(latLngs) {
+            currentRouteLatLngs = latLngs;
+            currentRouteCumDist = [0];
+            let total = 0;
+            for (let i = 1; i < latLngs.length; i++) {
+                const d = map.distance(latLngs[i - 1], latLngs[i]);
+                total += d;
+                currentRouteCumDist.push(total);
+            }
+            currentRouteTotalDist = total;
+        }
+
+        /**
+         * Returns interpolated [lat, lng], bearing angle (degrees), and split index along the road polyline
+         * for a given progress ratio (0.0 to 1.0).
+         */
+        function getPointAtProgress(progress) {
+            if (!currentRouteLatLngs || currentRouteLatLngs.length === 0) return null;
+            if (currentRouteLatLngs.length === 1 || currentRouteTotalDist <= 0) {
+                return { latLng: currentRouteLatLngs[0], bearing: 0, segIndex: 0 };
+            }
+
+            const clamped = Math.max(0, Math.min(1, progress));
+            const targetDist = clamped * currentRouteTotalDist;
+
+            let segIndex = 0;
+            while (segIndex < currentRouteCumDist.length - 2 && currentRouteCumDist[segIndex + 1] < targetDist) {
+                segIndex++;
+            }
+
+            const segStartDist = currentRouteCumDist[segIndex];
+            const segEndDist = currentRouteCumDist[segIndex + 1];
+            const segLen = Math.max(0.0001, segEndDist - segStartDist);
+            const t = Math.max(0, Math.min(1, (targetDist - segStartDist) / segLen));
+
+            const p1 = currentRouteLatLngs[segIndex];
+            const p2 = currentRouteLatLngs[segIndex + 1];
+
+            const lat = p1[0] + (p2[0] - p1[0]) * t;
+            const lng = p1[1] + (p2[1] - p1[1]) * t;
+
+            // Calculate compass bearing for car rotation
+            const dLng = (p2[1] - p1[1]) * Math.cos(((p1[0] + p2[0]) * 0.5) * Math.PI / 180);
+            const dLat = p2[0] - p1[0];
+            const bearing = (Math.atan2(dLng, dLat) * 180) / Math.PI;
+
+            return { latLng: [lat, lng], bearing, segIndex };
+        }
+
+        async function drawRealRoadGpsRoute(fromPos, toTask) {
+            if (!toTask) {
+                clearGpsRoute();
+                return;
+            }
+
+            const reqId = ++currentRouteRequestId;
+            document.getElementById('routeStatusLabel').textContent = 'CALCULATING ROAD GPS...';
+            document.getElementById('cardRouteInfo').textContent = 'GPS: ルート検索中...';
+
+            try {
+                const url = `https://router.project-osrm.org/route/v1/driving/${fromPos.lng.toFixed(6)},${fromPos.lat.toFixed(6)};${toTask.lng.toFixed(6)},${toTask.lat.toFixed(6)}?overview=full&geometries=geojson`;
+                const res = await fetch(url);
+                if (reqId !== currentRouteRequestId) return;
+
+                if (!res.ok) throw new Error('OSRM routing unavailable');
+                const data = await res.json();
+                if (!data.routes || !data.routes[0]) throw new Error('No route found');
+
+                const route = data.routes[0];
+                const latLngs = route.geometry.coordinates.map(coord => [coord[1], coord[0]]);
+                buildRouteMetrics(latLngs);
+                renderPurplePolyline(latLngs, null, false);
+
+                const distKm = (route.distance / 1000).toFixed(2);
+                document.getElementById('routeStatusLabel').textContent = `GPS LOCKED • ${distKm} KM`;
+                document.getElementById('cardRouteInfo').textContent = `実道路距離: ${distKm} km`;
+            } catch (err) {
+                if (reqId !== currentRouteRequestId) return;
+                const fallbackLatLngs = [
+                    [fromPos.lat, fromPos.lng],
+                    [toTask.lat, toTask.lng]
+                ];
+                buildRouteMetrics(fallbackLatLngs);
+                renderPurplePolyline(fallbackLatLngs, null, true);
+                const straightKm = (map.distance([fromPos.lat, fromPos.lng], [toTask.lat, toTask.lng]) / 1000).toFixed(2);
+                document.getElementById('routeStatusLabel').textContent = `DIRECT GPS • ${straightKm} KM`;
+                document.getElementById('cardRouteInfo').textContent = `直線距離: ${straightKm} km`;
+            }
+        }
+
+        /**
+         * Renders the GPS line. When carPoint is provided, dims the already-driven road behind the car
+         * and keeps the remaining road ahead glowing neon purple!
+         */
+        function renderPurplePolyline(latLngs, carPoint = null, isDashed = false) {
+            routeLayerGroup.clearLayers();
+
+            if (!carPoint) {
+                L.polyline(latLngs, {
+                    color: '#9333ea',
+                    weight: 11,
+                    opacity: 0.35,
+                    lineJoin: 'round',
+                    lineCap: 'round'
+                }).addTo(routeLayerGroup);
+
+                L.polyline(latLngs, {
+                    color: '#c084fc',
+                    weight: 5,
+                    opacity: 0.95,
+                    dashArray: isDashed ? '10, 10' : null,
+                    lineJoin: 'round',
+                    lineCap: 'round'
+                }).addTo(routeLayerGroup);
+                return;
+            }
+
+            // Split route into traversed (behind car) and remaining (ahead of car)
+            const traversed = latLngs.slice(0, carPoint.segIndex + 1);
+            traversed.push(carPoint.latLng);
+
+            const remaining = [carPoint.latLng, ...latLngs.slice(carPoint.segIndex + 1)];
+
+            if (traversed.length >= 2) {
+                L.polyline(traversed, {
+                    color: '#475569',
+                    weight: 4,
+                    opacity: 0.45,
+                    dashArray: '6, 6',
+                    lineJoin: 'round'
+                }).addTo(routeLayerGroup);
+            }
+
+            if (remaining.length >= 2) {
+                L.polyline(remaining, {
+                    color: '#9333ea',
+                    weight: 11,
+                    opacity: 0.38,
+                    lineJoin: 'round',
+                    lineCap: 'round'
+                }).addTo(routeLayerGroup);
+
+                L.polyline(remaining, {
+                    color: '#d8b4fe',
+                    weight: 5,
+                    opacity: 0.98,
+                    lineJoin: 'round',
+                    lineCap: 'round'
+                }).addTo(routeLayerGroup);
+            }
+        }
+
+        function clearGpsRoute() {
+            routeLayerGroup.clearLayers();
+            currentRouteLatLngs = [];
+            document.getElementById('routeStatusLabel').textContent = 'ALL MISSIONS CLEAR';
+        }
+
+        // ==========================================
+        // 6. CITY TELEPORT & SEARCH
+        // ==========================================
+        async function teleportToCity(cityObj) {
+            if (state.activeTaskId) {
+                stopActiveMissionState();
+            }
+            state.city = { ...cityObj };
+            state.playerPos = { lat: cityObj.lat, lng: cityObj.lng };
+
+            document.getElementById('activeCitySubtitle').textContent = `${cityObj.name} SECTOR`;
+            map.flyTo([cityObj.lat, cityObj.lng], cityObj.zoom || 14, { duration: 1.0 });
+            playerMarker.setLatLng([state.playerPos.lat, state.playerPos.lng]);
+            drawCityVectorRoads(cityObj.lat, cityObj.lng);
+
+            const snappedPlayer = await snapToNearestRoad(cityObj.lat, cityObj.lng);
+            state.playerPos = snappedPlayer;
+            playerMarker.setLatLng([snappedPlayer.lat, snappedPlayer.lng]);
+
+            await scatterTasksAroundCity(snappedPlayer.lat, snappedPlayer.lng, true);
+            playWaypointSfx();
+            showToast(`🚁 ${cityObj.name} へ移動し、道路網にミッションを配置しました！`, 'yellow');
+        }
+
+        async function searchAndTeleportCity(query) {
+            const trimmed = query.trim();
+            if (!trimmed) return;
+
+            const btn = document.getElementById('citySearchBtn');
+            const origText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = '検索中...';
+
+            try {
+                const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(trimmed)}`;
+                const res = await fetch(url, { headers: { 'Accept-Language': 'ja,en' } });
+                const results = await res.json();
+
+                if (!results || results.length === 0) {
+                    showToast(`⚠️ 「${trimmed}」が見つかりませんでした`, 'red');
+                    return;
+                }
+
+                const place = results[0];
+                const shortName = place.display_name.split(',')[0].toUpperCase();
+
+                document.querySelectorAll('.city-preset-btn').forEach(b => {
+                    b.className = 'city-preset-btn px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-gray-200 text-xs flex-shrink-0 transition';
+                });
+
+                await teleportToCity({
+                    name: shortName,
+                    lat: parseFloat(place.lat),
+                    lng: parseFloat(place.lon),
+                    zoom: 14
+                });
+            } catch (err) {
+                showToast('❌ 都市検索に失敗しました', 'red');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = origText;
+            }
+        }
+
+        // ==========================================
+        // 7. TIME-ATTACK CAR SIMULATION & MISSION LIFECYCLE
+        // ==========================================
+        function getTaskColor(type) {
+            if (type === 'urgent') return '#f43f5e';
+            if (type === 'side') return '#38bdf8';
+            return '#facc15';
+        }
+
+        function renderMapMarkers() {
+            taskMarkersLayer.clearLayers();
+            const activeTasks = state.tasks.filter(t => !t.completed);
+
+            activeTasks.forEach((task, idx) => {
+                if (typeof task.lat !== 'number' || typeof task.lng !== 'number') return;
+
+                const isSelected = task.id === state.selectedTaskId;
+                const isActive = task.id === state.activeTaskId;
+                const bg = getTaskColor(task.type);
+                const symbol = task.type === 'urgent' ? '!' : (task.type === 'side' ? '$' : String(idx + 1));
+
+                const icon = L.divIcon({
+                    className: 'gta-blip-wrapper',
+                    html: `
+                        <div class="gta-blip ${isSelected ? 'selected' : ''}" style="background-color: ${bg};">
+                            ${(isSelected || isActive) ? '<div class="gta-blip-pulse"></div>' : ''}
+                            <span>${symbol}</span>
+                        </div>
+                    `,
+                    iconSize: [30, 30],
+                    iconAnchor: [15, 15]
+                });
+
+                const marker = L.marker([task.lat, task.lng], {
+                    icon,
+                    zIndexOffset: isSelected ? 900 : 500
+                });
+
+                marker.on('click', () => {
+                    if (state.activeTaskId && state.activeTaskId !== task.id) {
+                        showToast('⚠️ 現在走行中のミッションを完了するか、中断してから切り替えてください', 'yellow');
+                        return;
+                    }
+                    selectTask(task.id, true);
+                });
+
+                marker.addTo(taskMarkersLayer);
+            });
+        }
+
+        function findNearestRemainingTask() {
+            const remaining = state.tasks.filter(t => !t.completed);
+            if (remaining.length === 0) return null;
+
+            let nearest = remaining[0];
+            let minDist = Infinity;
+            remaining.forEach(t => {
+                const d = map.distance([state.playerPos.lat, state.playerPos.lng], [t.lat, t.lng]);
+                if (d < minDist) {
+                    minDist = d;
+                    nearest = t;
+                }
+            });
+            return nearest;
+        }
+
+        async function selectTask(taskId, panMap = false) {
+            const task = state.tasks.find(t => t.id === taskId && !t.completed);
+            if (!task) return;
+
+            state.selectedTaskId = task.id;
+            playSelectSfx();
+            renderMapMarkers();
+            renderMissionList();
+
+            if (panMap) {
+                map.panTo([task.lat, task.lng], { animate: true, duration: 0.5 });
+            }
+
+            await drawRealRoadGpsRoute(state.playerPos, task);
+            updateMissionCardUI(task);
+        }
+
+        function updateMissionCardUI(task) {
+            const card = document.getElementById('missionCard');
+            const badge = document.getElementById('cardBadge');
+            const colorClass = task.type === 'urgent'
+                ? 'bg-rose-500/20 text-rose-300'
+                : (task.type === 'side' ? 'bg-sky-400/20 text-sky-300' : 'bg-yellow-400/20 text-yellow-300');
+
+            badge.className = `text-[10px] font-hud font-bold px-2 py-0.5 rounded uppercase ${colorClass}`;
+            badge.textContent = task.type === 'urgent' ? 'URGENT MISSION' : (task.type === 'side' ? 'SIDE QUEST' : 'MAIN MISSION');
+            document.getElementById('cardCityTag').textContent = state.city.name;
+            document.getElementById('cardTitle').textContent = task.title;
+            document.getElementById('cardNotes').textContent = task.notes || '制限時間内にスポーツカーが目的地へ到着する前にタスクを完了せよ！';
+            document.getElementById('cardRewardCash').textContent = `+$${task.reward.toLocaleString()}`;
+            document.getElementById('cardRewardRp').textContent = `+${task.rp} RP`;
+
+            const mins = task.durationMin || 15;
+            document.getElementById('cardDurationLabel').textContent = formatDurationLabel(mins);
+
+            document.querySelectorAll('.card-dur-btn').forEach(btn => {
+                const btnMins = parseFloat(btn.dataset.mins);
+                const isMatch = Math.abs(btnMins - mins) < 0.01;
+                btn.className = isMatch
+                    ? 'card-dur-btn flex-1 py-1 rounded bg-yellow-400 text-black font-bold text-[11px] font-hud'
+                    : (btnMins < 1
+                        ? 'card-dur-btn flex-1 py-1 rounded bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-[11px] font-hud text-sky-300 font-bold'
+                        : 'card-dur-btn flex-1 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-hud text-gray-200');
+            });
+
+            card.classList.remove('hidden');
+        }
+
+        async function startMission(taskId) {
+            const task = state.tasks.find(t => t.id === taskId && !t.completed);
+            if (!task) return;
+
+            // Ensure road route is loaded
+            if (currentRouteLatLngs.length < 2) {
+                await drawRealRoadGpsRoute(state.playerPos, task);
+            }
+
+            const durationMins = task.durationMin || 15;
+            state.activeTaskId = task.id;
+            state.activeDurationMs = durationMins * 60 * 1000;
+            state.activeStartTime = Date.now();
+            state.activeBaseReward = task.reward;
+            state.activeCurrentReward = task.reward;
+            state.extensionCount = 0;
+            state.isTimeExpiredPaused = false;
+
+            // Spawn sports car at start of route
+            const startPt = getPointAtProgress(0) || { latLng: [state.playerPos.lat, state.playerPos.lng], bearing: 0 };
+            carMarker.setLatLng(startPt.latLng);
+            if (!map.hasLayer(carMarker)) {
+                carMarker.addTo(map);
+            }
+            updateCarRotation(startPt.bearing);
+
+            playEngineRevSfx();
+            renderMapMarkers();
+            renderMissionList();
+
+            document.getElementById('activeTelemetryPanel').classList.remove('hidden');
+            document.getElementById('livePenaltyTag').classList.add('hidden');
+            document.getElementById('liveRewardDisplay').textContent = `$${state.activeCurrentReward.toLocaleString()}`;
+            document.getElementById('liveRewardDisplay').className = 'font-hud font-bold text-base sm:text-lg text-emerald-400 leading-none';
+
+            document.getElementById('gtaSubtitleBox').classList.remove('hidden');
+            document.getElementById('gtaSubtitleText').innerHTML =
+                `制限時間内に「<span class="text-yellow-400">${escapeHtml(task.title)}</span>」を完了せよ！`;
+
+            const bounds = L.latLngBounds([
+                [state.playerPos.lat, state.playerPos.lng],
+                [task.lat, task.lng]
+            ]);
+            map.fitBounds(bounds, { padding: [90, 90], maxZoom: 16 });
+        }
+
+        function stopActiveMissionState() {
+            state.activeTaskId = null;
+            state.activeStartTime = null;
+            state.isTimeExpiredPaused = false;
+            if (map && carMarker && map.hasLayer(carMarker)) {
+                map.removeLayer(carMarker);
+            }
+            document.getElementById('activeTelemetryPanel').classList.add('hidden');
+            document.getElementById('gtaSubtitleBox').classList.add('hidden');
+            document.getElementById('timeExpiredModal').classList.add('hidden');
+        }
+
+        function updateCarRotation(bearing) {
+            const el = document.getElementById('carSvgContainer');
+            if (el) {
+                el.style.transform = `rotate(${bearing}deg)`;
+            }
+        }
+
+        /**
+         * Main animation tick driving the sports car along the real OSRM road polyline
+         * proportional to elapsed time vs target duration.
+         */
+        let lastRenderTick = 0;
+        function updateDrivingSimulation() {
+            if (!state.activeTaskId || !state.activeStartTime || state.isTimeExpiredPaused) return;
+
+            const now = Date.now();
+            const elapsedMs = now - state.activeStartTime;
+            const remainingMs = Math.max(0, state.activeDurationMs - elapsedMs);
+            const progress = Math.min(1, elapsedMs / Math.max(1, state.activeDurationMs));
+
+            // Format MM:SS countdown
+            const totalSec = Math.ceil(remainingMs / 1000);
+            const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+            const secs = String(totalSec % 60).padStart(2, '0');
+            const timerEl = document.getElementById('missionTimerDisplay');
+            timerEl.textContent = `${mins}:${secs}`;
+            timerEl.className = remainingMs < 15000
+                ? 'font-hud font-bold text-xl sm:text-2xl text-rose-500 animate-pulse leading-none font-mono'
+                : 'font-hud font-bold text-xl sm:text-2xl text-white leading-none font-mono';
+
+            // Update Progress Bar & Virtual Speed
+            const pct = Math.round(progress * 100);
+            document.getElementById('carProgressBar').style.width = `${pct}%`;
+            document.getElementById('carProgressPct').textContent = `${pct}%`;
+
+            const virtualKmh = Math.max(12, Math.round((currentRouteTotalDist / 1000) / (state.activeDurationMs / 3600000)));
+            document.getElementById('carSpeedLabel').textContent = `EN ROUTE • ${Math.min(180, virtualKmh)} KM/H`;
+
+            // Move car marker along real road coordinates
+            const carPt = getPointAtProgress(progress);
+            if (carPt && carMarker) {
+                carMarker.setLatLng(carPt.latLng);
+                updateCarRotation(carPt.bearing);
+
+                // Redraw dimmed trail behind car every ~250ms for smooth performance
+                if (now - lastRenderTick > 250) {
+                    lastRenderTick = now;
+                    renderPurplePolyline(currentRouteLatLngs, carPt, false);
+                    if (state.followCar) {
+                        map.panTo(carPt.latLng, { animate: true, duration: 0.25 });
+                    }
+                }
+            }
+
+            // Check Time Expiration
+            if (remainingMs <= 0) {
+                triggerTimeExpired();
+            }
+        }
+
+        function triggerTimeExpired() {
+            state.isTimeExpiredPaused = true;
+            playWarningSfx();
+
+            const task = state.tasks.find(t => t.id === state.activeTaskId);
+            const reducedReward = Math.max(50, Math.round(state.activeCurrentReward * 0.7));
+
+            document.getElementById('expiredMissionTitle').textContent = task ? task.title : '';
+            document.getElementById('expiredCurrentCash').textContent = `$${state.activeCurrentReward.toLocaleString()}`;
+            document.getElementById('expiredReducedCash').textContent = `$${reducedReward.toLocaleString()}`;
+            document.getElementById('timeExpiredModal').classList.remove('hidden');
+        }
+
+        function extendActiveMission(extraMinutes) {
+            state.extensionCount += 1;
+            state.activeCurrentReward = Math.max(50, Math.round(state.activeCurrentReward * 0.7));
+            state.activeDurationMs = extraMinutes * 60 * 1000;
+            state.activeStartTime = Date.now();
+            state.isTimeExpiredPaused = false;
+
+            document.getElementById('timeExpiredModal').classList.add('hidden');
+            document.getElementById('liveRewardDisplay').textContent = `$${state.activeCurrentReward.toLocaleString()}`;
+            document.getElementById('liveRewardDisplay').className = 'font-hud font-bold text-base sm:text-lg text-amber-400 leading-none';
+            document.getElementById('livePenaltyTag').classList.remove('hidden');
+            document.getElementById('livePenaltyTag').textContent = `延長ペナルティ x${state.extensionCount} (-30%)`;
+
+            playWaypointSfx();
+            showToast(`⏱ +${extraMinutes}分 延長しました（報酬が $${state.activeCurrentReward.toLocaleString()} に減額）`, 'yellow');
+        }
+
+        function failActiveMission() {
+            const task = state.tasks.find(t => t.id === state.activeTaskId);
+            document.getElementById('timeExpiredModal').classList.add('hidden');
+            document.getElementById('failedSubTitle').textContent = task ? task.title : '';
+            document.getElementById('missionFailedOverlay').classList.remove('hidden');
+
+            stopActiveMissionState();
+            playMissionFailedSfx();
+            renderMapMarkers();
+            renderMissionList();
+        }
+
+        function completeMission(taskId) {
+            const task = state.tasks.find(t => t.id === taskId && !t.completed);
+            if (!task) return;
+
+            const wasRunningThis = state.activeTaskId === task.id;
+            let earnedCash = wasRunningThis ? state.activeCurrentReward : task.reward;
+            let earnedRp = task.rp;
+            let bonusText = '';
+
+            // Time Bonus if finished with more than 20% time left and no extensions
+            if (wasRunningThis && state.activeStartTime && state.extensionCount === 0) {
+                const elapsed = Date.now() - state.activeStartTime;
+                const remainingRatio = Math.max(0, (state.activeDurationMs - elapsed) / Math.max(1, state.activeDurationMs));
+                if (remainingRatio >= 0.2) {
+                    const timeBonus = Math.round(earnedCash * 0.25);
+                    earnedCash += timeBonus;
+                    earnedRp += Math.round(earnedRp * 0.25);
+                    bonusText = `⚡ SPEED BONUS +$${timeBonus} (余裕クリア！)`;
+                }
+            } else if (wasRunningThis && state.extensionCount > 0) {
+                bonusText = `⚠️ 延長ペナルティ適用 (${state.extensionCount}回延長)`;
+            }
+
+            // Mark completed & award rewards
+            task.completed = true;
+            state.cash += earnedCash;
+            state.rp += earnedRp;
+
+            // Advance player position to completed marker
+            state.playerPos = { lat: task.lat, lng: task.lng };
+            playerMarker.setLatLng([state.playerPos.lat, state.playerPos.lng]);
+
+            if (wasRunningThis) {
+                stopActiveMissionState();
+            }
+
+            // Seamless Dopamine Loop: Auto-lock GPS onto nearest remaining task
+            const nextTask = state.autoNextGps ? findNearestRemainingTask() : null;
+            let nextHintText = '';
+
+            if (nextTask) {
+                nextHintText = `⚡ NEXT GPS LOCKED: ${nextTask.title}`;
+                selectTask(nextTask.id, false);
+                const bounds = L.latLngBounds([
+                    [state.playerPos.lat, state.playerPos.lng],
+                    [nextTask.lat, nextTask.lng]
+                ]);
+                map.fitBounds(bounds, { padding: [90, 90], maxZoom: 16 });
+            } else {
+                state.selectedTaskId = null;
+                document.getElementById('missionCard').classList.add('hidden');
+                renderMapMarkers();
+                if (state.tasks.filter(t => !t.completed).length === 0) {
+                    clearGpsRoute();
+                    nextHintText = '🏆 ALL TODAY\'S OPERATIONS COMPLETED!';
+                }
+            }
+
+            saveState();
+            updateHUD();
+            renderMissionList();
+            showMissionPassedBanner(task, earnedCash, earnedRp, bonusText, nextHintText);
+            playMissionPassedJingle();
+        }
+
+        function showMissionPassedBanner(task, earnedCash, earnedRp, bonusText, nextHintText) {
+            const overlay = document.getElementById('missionPassedOverlay');
+            const box = document.getElementById('missionPassedBox');
+            document.getElementById('passedSubTitle').textContent = task.title;
+            document.getElementById('passedBonusTag').textContent = bonusText;
+            document.getElementById('passedCash').textContent = `+$${earnedCash.toLocaleString()}`;
+            document.getElementById('passedRp').textContent = `+${earnedRp} RP`;
+            document.getElementById('passedNextHint').textContent = nextHintText;
+
+            overlay.classList.remove('hidden');
+            box.classList.remove('animate-mission-passed');
+            void box.offsetWidth;
+            box.classList.add('animate-mission-passed');
+
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+            }, 3450);
+        }
+
+        // ==========================================
+        // 8. SOUND EFFECTS (TONE.JS)
+        // ==========================================
+        async function ensureAudio() {
+            if (!state.soundEnabled || typeof Tone === 'undefined') return false;
+            try {
+                if (Tone.context.state !== 'running') await Tone.start();
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        async function playSelectSfx() {
+            if (!(await ensureAudio())) return;
+            const synth = new Tone.Synth({
+                oscillator: { type: 'triangle' },
+                envelope: { attack: 0.005, decay: 0.06, sustain: 0, release: 0.04 }
+            }).toDestination();
+            synth.volume.value = -14;
+            synth.triggerAttackRelease('G5', '32n');
+        }
+
+        async function playWaypointSfx() {
+            if (!(await ensureAudio())) return;
+            const synth = new Tone.Synth({
+                oscillator: { type: 'sine' },
+                envelope: { attack: 0.01, decay: 0.12, sustain: 0, release: 0.1 }
+            }).toDestination();
+            synth.volume.value = -10;
+            const now = Tone.now();
+            synth.triggerAttackRelease('C5', '16n', now);
+            synth.triggerAttackRelease('G5', '16n', now + 0.08);
+        }
+
+        async function playEngineRevSfx() {
+            if (!(await ensureAudio())) return;
+            const synth = new Tone.MonoSynth({
+                oscillator: { type: 'sawtooth' },
+                filter: { Q: 3, type: 'lowpass', rolloff: -12 },
+                envelope: { attack: 0.05, decay: 0.2, sustain: 0.2, release: 0.3 },
+                filterEnvelope: { attack: 0.08, decay: 0.2, sustain: 0.3, release: 0.3, baseFrequency: 90, octaves: 3 }
+            }).toDestination();
+            synth.volume.value = -12;
+            const now = Tone.now();
+            synth.triggerAttackRelease('G2', '16n', now);
+            synth.triggerAttackRelease('D3', '8n', now + 0.12);
+        }
+
+        async function playWarningSfx() {
+            if (!(await ensureAudio())) return;
+            const synth = new Tone.Synth({
+                oscillator: { type: 'square' },
+                envelope: { attack: 0.01, decay: 0.12, sustain: 0, release: 0.08 }
+            }).toDestination();
+            synth.volume.value = -12;
+            const now = Tone.now();
+            synth.triggerAttackRelease('A4', '16n', now);
+            synth.triggerAttackRelease('A4', '16n', now + 0.16);
+            synth.triggerAttackRelease('F4', '8n', now + 0.32);
+        }
+
+        async function playMissionFailedSfx() {
+            if (!(await ensureAudio())) return;
+            const synth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: 'sawtooth' },
+                envelope: { attack: 0.04, decay: 0.4, sustain: 0.3, release: 1.0 }
+            }).toDestination();
+            synth.volume.value = -10;
+            const now = Tone.now();
+            synth.triggerAttackRelease(['D3', 'F3', 'Ab3'], '4n', now);
+            synth.triggerAttackRelease(['C3', 'Eb3', 'Gb3'], '2n', now + 0.28);
+        }
+
+        async function playMissionPassedJingle() {
+            if (!(await ensureAudio())) return;
+            const poly = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: 'sawtooth' },
+                envelope: { attack: 0.02, decay: 0.3, sustain: 0.4, release: 1.2 }
+            }).toDestination();
+            const filter = new Tone.Filter(1600, 'lowpass').toDestination();
+            poly.disconnect();
+            poly.connect(filter);
+            poly.volume.value = -10;
+
+            const now = Tone.now();
+            poly.triggerAttackRelease(['C4', 'E4', 'G4'], '8n', now);
+            poly.triggerAttackRelease(['D4', 'F#4', 'A4'], '8n', now + 0.18);
+            poly.triggerAttackRelease(['E4', 'G#4', 'B4', 'E5'], '2n', now + 0.36);
+        }
+
+        // ==========================================
+        // 9. UI RENDERING & STORAGE
+        // ==========================================
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    city: state.city,
+                    playerPos: state.playerPos,
+                    tasks: state.tasks,
+                    cash: state.cash,
+                    rp: state.rp,
+                    rank: state.rank,
+                    soundEnabled: state.soundEnabled,
+                    autoNextGps: state.autoNextGps,
+                    lang: state.lang
+                }));
+            } catch (e) {}
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const saved = JSON.parse(raw);
+                    if (saved.city) state.city = saved.city;
+                    if (saved.playerPos) state.playerPos = saved.playerPos;
+                    if (saved.lang) state.lang = saved.lang;
+                    if (Array.isArray(saved.tasks) && saved.tasks.length > 0) {
+                        state.tasks = saved.tasks;
+                        state.cash = saved.cash || 0;
+                        state.rp = saved.rp || 0;
+                        state.rank = saved.rank || 1;
+                        state.soundEnabled = saved.soundEnabled !== undefined ? saved.soundEnabled : true;
+                        state.autoNextGps = saved.autoNextGps !== undefined ? saved.autoNextGps : true;
+                        return true;
+                    }
+                }
+            } catch (e) {}
+            return false;
+        }
+
+        function initSampleTasks() {
+            state.tasks = SAMPLE_TASKS.map((s, idx) => ({
+                id: 'sample_' + Date.now() + '_' + idx,
+                title: s.title,
+                notes: s.notes,
+                type: s.type,
+                reward: s.reward,
+                rp: Math.round(s.reward * 0.4),
+                durationMin: s.durationMin,
+                completed: false,
+                lat: state.city.lat,
+                lng: state.city.lng
+            }));
+        }
+
+        function updateHUD() {
+            const activeCount = state.tasks.filter(t => !t.completed).length;
+            const completedCount = state.tasks.filter(t => t.completed).length;
+
+            document.getElementById('hudCash').textContent = `$${state.cash.toLocaleString()}`;
+            document.getElementById('hudProgressText').textContent = `${completedCount} / ${state.tasks.length} PASSED`;
+            document.getElementById('countActive').textContent = activeCount;
+            document.getElementById('countCompleted').textContent = completedCount;
+
+            const rpPerRank = 500;
+            const currentRankRp = state.rp % rpPerRank;
+            state.rank = Math.floor(state.rp / rpPerRank) + 1;
+
+            document.getElementById('hudRank').textContent = state.rank;
+            document.getElementById('hudRpText').textContent = `${currentRankRp}/${rpPerRank}`;
+            document.getElementById('hudRpBar').style.width = `${Math.min(100, (currentRankRp / rpPerRank) * 100)}%`;
+
+            document.getElementById('soundIcon').textContent = state.soundEnabled ? '🔊' : '🔇';
+            document.getElementById('autoNextStateText').textContent = state.autoNextGps ? 'ON' : 'OFF';
+            document.getElementById('autoNextDot').className = state.autoNextGps
+                ? 'w-2 h-2 rounded-full bg-purple-400 animate-pulse'
+                : 'w-2 h-2 rounded-full bg-gray-500';
+        }
+
+        function renderMissionList() {
+            const listEl = document.getElementById('missionList');
+            const filtered = state.tasks.filter(t => state.filter === 'active' ? !t.completed : t.completed);
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-10 px-4 text-gray-500 text-xs">
+                        <div class="text-2xl mb-2">${state.filter === 'active' ? '🏆' : '🗺️'}</div>
+                        ${state.filter === 'active'
+                            ? 'このエリアのミッションはすべて完了しました！<br>新しいタスクを追加するか、別の都市へ移動しよう。'
+                            : 'まだクリア済みのミッションはありません。'}
+                    </div>`;
+                return;
+            }
+
+            listEl.innerHTML = '';
+            filtered.forEach(task => {
+                const isSelected = task.id === state.selectedTaskId;
+                const isActive = task.id === state.activeTaskId;
+                const dotColor = task.type === 'urgent' ? 'bg-rose-500' : (task.type === 'side' ? 'bg-sky-400' : 'bg-yellow-400');
+
+                const item = document.createElement('div');
+                item.className = `p-3 rounded-xl border cursor-pointer transition-all ${
+                    isSelected
+                        ? 'bg-yellow-500/15 border-yellow-400/70 shadow-lg'
+                        : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/10'
+                } ${task.completed ? 'opacity-60' : ''}`;
+
+                item.innerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-start gap-2.5 min-w-0">
+                            <span class="w-2.5 h-2.5 rounded-full ${dotColor} mt-1.5 flex-shrink-0"></span>
+                            <div class="min-w-0">
+                                <div class="text-xs sm:text-sm font-bold text-gray-100 leading-snug ${task.completed ? 'line-through text-gray-400' : ''}">
+                                    ${escapeHtml(task.title)}
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2 mt-1 text-[10px] font-hud text-gray-400">
+                                    <span class="text-yellow-300">⏱ ${formatDurationLabel(task.durationMin || 15)}</span>
+                                    <span class="text-emerald-400 font-bold">$${task.reward}</span>
+                                    ${isActive ? '<span class="px-1.5 py-0.5 rounded bg-yellow-400 text-black font-bold">🏎️ 走行中</span>' : ''}
+                                </div>
+                            </div>
+                        </div>
+                        ${!task.completed ? `
+                            <button class="quick-complete-btn p-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 text-emerald-400 hover:text-black transition text-xs font-bold flex-shrink-0" title="MISSION PASSED">✔</button>
+                        ` : `
+                            <button class="restore-task-btn p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-gray-300 transition text-xs flex-shrink-0" title="未完了に戻す">↩</button>
+                        `}
+                    </div>
+                `;
+
+                item.addEventListener('click', (e) => {
+                    if (e.target.closest('.quick-complete-btn')) {
+                        e.stopPropagation();
+                        completeMission(task.id);
+                        return;
+                    }
+                    if (e.target.closest('.restore-task-btn')) {
+                        e.stopPropagation();
+                        task.completed = false;
+                        saveState();
+                        renderMapMarkers();
+                        renderMissionList();
+                        updateHUD();
+                        selectTask(task.id, true);
+                        return;
+                    }
+                    if (!task.completed) {
+                        if (state.activeTaskId && state.activeTaskId !== task.id) {
+                            showToast('⚠️ 走行中のミッションを先に完了または中断してください', 'yellow');
+                            return;
+                        }
+                        selectTask(task.id, true);
+                        if (window.innerWidth < 1024) {
+                            document.getElementById('sidebar').classList.add('-translate-x-full');
+                        }
+                    }
+                });
+
+                listEl.appendChild(item);
+            });
+        }
+
+        function showToast(message, color = 'yellow') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const borderClass = color === 'green'
+                ? 'border-emerald-400 text-emerald-100'
+                : (color === 'red' ? 'border-rose-500 text-rose-100' : 'border-yellow-400 text-yellow-100');
+
+            toast.className = `bg-black/90 border-l-4 ${borderClass} px-4 py-2.5 rounded-lg shadow-xl text-xs sm:text-sm font-medium backdrop-blur-md max-w-sm transition-all duration-300`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // ==========================================
+        // 9.5. GOOGLE TASKS API SYNC (FOR GITHUB PAGES)
+        // ==========================================
+        function loginWithGoogleClientId() {
+            const clientId = document.getElementById('googleClientIdInput').value.trim();
+            if (!clientId) {
+                showToast(state.lang === 'ja' ? '⚠️ OAuthクライアントIDを入力してください' : '⚠️ Please enter your Google OAuth Client ID', 'red');
+                return;
+            }
+            if (window.location.protocol === 'file:') {
+                showToast(state.lang === 'ja' ? '⚠️ file://では動作しません。GitHub Pagesやlocalhostから開いてください' : '⚠️ Open via GitHub Pages or localhost for Google Sign-In', 'red');
+                return;
+            }
+            if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
+                showToast('⚠️ Google Identity Services loading... try again in a second', 'yellow');
+                return;
+            }
+            try { localStorage.setItem(CLIENT_ID_STORAGE_KEY, clientId); } catch (e) {}
+
+            try {
+                gisTokenClient = google.accounts.oauth2.initTokenClient({
+                    client_id: clientId,
+                    scope: 'https://www.googleapis.com/auth/tasks.readonly',
+                    callback: (tokenResponse) => {
+                        if (tokenResponse && tokenResponse.access_token) {
+                            fetchFromGoogleTasksAPI(tokenResponse.access_token);
+                        } else if (tokenResponse && tokenResponse.error) {
+                            showToast(`❌ Auth Error: ${tokenResponse.error}`, 'red');
+                        }
+                    }
+                });
+                gisTokenClient.requestAccessToken();
+            } catch (err) {
+                showToast(`❌ ${err.message}`, 'red');
+            }
+        }
+
+        async function fetchFromGoogleTasksAPI(token) {
+            const onlyToday = document.getElementById('apiOnlyTodayCheck').checked;
+            const btn = document.getElementById('googleLoginSyncBtn');
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span>⏳</span> Syncing...';
+
+            try {
+                const res = await fetch('https://tasks.googleapis.com/tasks/v1/lists/@default/tasks?showCompleted=false&maxResults=50', {
+                    headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/json' }
+                });
+                if (!res.ok) throw new Error(`API Error ${res.status}`);
+                const data = await res.json();
+                const items = data.items || [];
+                const todayStr = new Date().toISOString().slice(0, 10);
+                const filtered = items.filter(item => {
+                    if (!item.title || item.status === 'completed') return false;
+                    if (!onlyToday || !item.due) return true;
+                    return item.due.slice(0, 10) <= todayStr;
+                });
+
+                if (filtered.length === 0) {
+                    showToast(state.lang === 'ja' ? '該当する未完了タスクが見つかりませんでした' : 'No matching active tasks found', 'yellow');
+                } else {
+                    if (state.activeTaskId) stopActiveMissionState();
+                    state.tasks = state.tasks.filter(t => t.completed);
+                    const types = ['main', 'side', 'urgent'];
+                    for (let i = 0; i < filtered.length; i++) {
+                        const item = filtered[i];
+                        const rawCoord = generateOffsetCoords(state.playerPos.lat, state.playerPos.lng, 0.45, 2.0);
+                        const snapped = await snapToNearestRoad(rawCoord.lat, rawCoord.lng);
+                        const type = item.due && item.due.slice(0, 10) < todayStr ? 'urgent' : types[i % 2];
+                        const reward = type === 'urgent' ? 1000 : (type === 'main' ? 750 : 400);
+                        const estMins = estimateTaskDurationMinutes(item.title);
+                        state.tasks.push({
+                            id: 'gt_' + item.id,
+                            title: item.title,
+                            notes: item.notes || 'Synced from Google Tasks',
+                            type,
+                            reward,
+                            rp: Math.round(reward * 0.4),
+                            durationMin: estMins,
+                            completed: false,
+                            lat: snapped.lat,
+                            lng: snapped.lng
+                        });
+                    }
+                    saveState();
+                    updateHUD();
+                    renderMapMarkers();
+                    renderMissionList();
+                    document.getElementById('importModal').classList.add('hidden');
+                    const nearest = findNearestRemainingTask();
+                    if (nearest) selectTask(nearest.id, true);
+                    playWaypointSfx();
+                    showToast(`✅ Synced ${filtered.length} Google Tasks onto the street grid!`, 'green');
+                }
+            } catch (err) {
+                showToast(`❌ Sync Failed: ${err.message}`, 'red');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        }
+
+        // ==========================================
+        // 10. EVENT LISTENERS
+        // ==========================================
+        document.getElementById('toggleSidebarBtn').addEventListener('click', () => {
+            document.getElementById('sidebar').classList.toggle('-translate-x-full');
+        });
+
+        document.getElementById('autoNextToggleBtn').addEventListener('click', () => {
+            state.autoNextGps = !state.autoNextGps;
+            saveState();
+            updateHUD();
+            showToast(state.autoNextGps
+                ? '⚡ AUTO-NEXT GPS: ON（クリア直後に次のマーカーへ自動案内）'
+                : 'AUTO-NEXT GPS: OFF', 'yellow');
+        });
+
+        document.getElementById('soundToggleBtn').addEventListener('click', () => {
+            state.soundEnabled = !state.soundEnabled;
+            saveState();
+            updateHUD();
+            if (state.soundEnabled) playSelectSfx();
+        });
+
+        // Language Toggle (JP / EN)
+        document.getElementById('langToggleBtn').addEventListener('click', () => {
+            state.lang = state.lang === 'ja' ? 'en' : 'ja';
+            saveState();
+            applyLanguage();
+            playSelectSfx();
+            showToast(state.lang === 'ja' ? '🇯🇵 日本語モードに切り替えました' : '🇺🇸 Switched to English mode', 'yellow');
+        });
+
+        // Google Tasks Sync & Copy Origin Helper
+        document.getElementById('googleLoginSyncBtn').addEventListener('click', loginWithGoogleClientId);
+        document.getElementById('copyOriginBtn').addEventListener('click', () => {
+            const origin = window.location.origin;
+            const tempInput = document.createElement('input');
+            tempInput.value = origin;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand('copy');
+                showToast(`📋 Copied: ${origin}`, 'green');
+            } catch (e) {
+                showToast('⚠️ Copy failed', 'red');
+            }
+            document.body.removeChild(tempInput);
+        });
+
+        // Follow Car Camera Toggle
+        document.getElementById('followCarToggleBtn').addEventListener('click', (e) => {
+            state.followCar = !state.followCar;
+            const dict = I18N[state.lang] || I18N.ja;
+            e.target.textContent = state.followCar ? dict.followOn : dict.followOff;
+        });
+
+        // Compress current running mission to 10 seconds for instant testing
+        document.getElementById('demoTenSecBtn').addEventListener('click', () => {
+            if (!state.activeTaskId) return;
+            state.activeDurationMs = 10 * 1000;
+            state.activeStartTime = Date.now();
+            state.isTimeExpiredPaused = false;
+            showToast('⚡ 10秒テストモードに圧縮しました！車が猛スピードでゴールへ向かいます', 'yellow');
+        });
+
+        // Card Duration Quick Preset Buttons
+        document.querySelectorAll('.card-dur-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const task = state.tasks.find(t => t.id === state.selectedTaskId);
+                if (!task) return;
+                task.durationMin = parseFloat(btn.dataset.mins);
+                saveState();
+                updateMissionCardUI(task);
+                renderMissionList();
+                playSelectSfx();
+            });
+        });
+
+        // Time Expired Modal Actions
+        document.getElementById('extendFiveBtn').addEventListener('click', () => extendActiveMission(5));
+        document.getElementById('extendTenBtn').addEventListener('click', () => extendActiveMission(10));
+        document.getElementById('confirmFailBtn').addEventListener('click', failActiveMission);
+
+        // Mission Failed Modal Actions
+        document.getElementById('retryMissionBtn').addEventListener('click', () => {
+            document.getElementById('missionFailedOverlay').classList.add('hidden');
+            if (state.selectedTaskId) {
+                startMission(state.selectedTaskId);
+            }
+        });
+        document.getElementById('dismissFailBtn').addEventListener('click', () => {
+            document.getElementById('missionFailedOverlay').classList.add('hidden');
+        });
+
+        // Preset City Buttons
+        document.querySelectorAll('.city-preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const key = btn.dataset.city;
+                const cityObj = PRESET_CITIES[key];
+                if (!cityObj) return;
+
+                document.querySelectorAll('.city-preset-btn').forEach(b => {
+                    b.className = b === btn
+                        ? 'city-preset-btn px-2.5 py-1 rounded-md bg-yellow-400 text-black font-bold text-xs flex-shrink-0 transition'
+                        : 'city-preset-btn px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-gray-200 text-xs flex-shrink-0 transition';
+                });
+
+                teleportToCity(cityObj);
+            });
+        });
+
+        // City Search Form
+        document.getElementById('citySearchForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            searchAndTeleportCity(document.getElementById('citySearchInput').value);
+        });
+
+        // Map Zoom & Fit All Controls
+        document.getElementById('zoomInBtn').addEventListener('click', () => map.zoomIn());
+        document.getElementById('zoomOutBtn').addEventListener('click', () => map.zoomOut());
+        document.getElementById('fitAllBtn').addEventListener('click', () => {
+            const pts = [[state.playerPos.lat, state.playerPos.lng]];
+            state.tasks.filter(t => !t.completed).forEach(t => pts.push([t.lat, t.lng]));
+            if (pts.length > 1) {
+                map.fitBounds(L.latLngBounds(pts), { padding: [70, 70] });
+            } else {
+                map.setView([state.city.lat, state.city.lng], 14);
+            }
+        });
+
+        // Re-scatter on Current City Streets
+        document.getElementById('rescatterBtn').addEventListener('click', () => {
+            if (state.activeTaskId) stopActiveMissionState();
+            scatterTasksAroundCity(state.playerPos.lat, state.playerPos.lng, true);
+            playWaypointSfx();
+            showToast('🎲 周辺の道路上にマーカーを再配置しました！', 'yellow');
+        });
+
+        // Lock onto Nearest Mission
+        document.getElementById('nearestMissionBtn').addEventListener('click', () => {
+            const nearest = findNearestRemainingTask();
+            if (!nearest) {
+                showToast('🏆 残りのミッションはありません！', 'green');
+                return;
+            }
+            selectTask(nearest.id, true);
+            startMission(nearest.id);
+        });
+
+        // Filter Tabs
+        document.querySelectorAll('.filter-tab').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.filter = btn.dataset.filter;
+                document.querySelectorAll('.filter-tab').forEach(b => {
+                    const active = b.dataset.filter === state.filter;
+                    b.className = active
+                        ? 'filter-tab flex-1 py-1.5 rounded-md bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 font-bold'
+                        : 'filter-tab flex-1 py-1.5 rounded-md bg-white/5 text-gray-400 border border-transparent hover:bg-white/10';
+                });
+                renderMissionList();
+            });
+        });
+
+        // Mission Card Actions
+        document.getElementById('closeCardBtn').addEventListener('click', () => {
+            if (state.activeTaskId) stopActiveMissionState();
+            state.selectedTaskId = null;
+            document.getElementById('missionCard').classList.add('hidden');
+            clearGpsRoute();
+            renderMapMarkers();
+            renderMissionList();
+        });
+        document.getElementById('startMissionBtn').addEventListener('click', () => {
+            if (state.selectedTaskId) startMission(state.selectedTaskId);
+        });
+        document.getElementById('completeMissionBtn').addEventListener('click', () => {
+            if (state.selectedTaskId) completeMission(state.selectedTaskId);
+        });
+
+        // Modal Open/Close & Tabs
+        document.getElementById('openImportModalBtn').addEventListener('click', () => {
+            document.getElementById('importModal').classList.remove('hidden');
+        });
+        document.getElementById('closeModalBtn').addEventListener('click', () => {
+            document.getElementById('importModal').classList.add('hidden');
+        });
+        document.getElementById('importModal').addEventListener('click', (e) => {
+            if (e.target.id === 'importModal') document.getElementById('importModal').classList.add('hidden');
+        });
+
+        document.querySelectorAll('.modal-tab').forEach(tabBtn => {
+            tabBtn.addEventListener('click', () => {
+                const target = tabBtn.dataset.tab;
+                document.querySelectorAll('.modal-tab').forEach(b => {
+                    const active = b.dataset.tab === target;
+                    b.className = active
+                        ? 'modal-tab flex-1 py-3 text-yellow-400 border-b-2 border-yellow-400'
+                        : 'modal-tab flex-1 py-3 text-gray-400 hover:text-white';
+                });
+                document.querySelectorAll('.modal-tab-content').forEach(c => c.classList.add('hidden'));
+                document.getElementById('tab-' + target).classList.remove('hidden');
+            });
+        });
+
+        // Single Task Duration Mode Toggle & Live Auto-Estimate
+        document.getElementById('durModeAutoBtn').addEventListener('click', () => {
+            state.singleDurationMode = 'auto';
+            document.getElementById('durModeAutoBtn').className = 'px-2.5 py-1 bg-yellow-400 text-black';
+            document.getElementById('durModeManualBtn').className = 'px-2.5 py-1 bg-white/5 text-gray-300';
+            document.getElementById('autoEstimatePreview').classList.remove('hidden');
+            document.getElementById('manualDurationBox').classList.add('hidden');
+        });
+        document.getElementById('durModeManualBtn').addEventListener('click', () => {
+            state.singleDurationMode = 'manual';
+            document.getElementById('durModeManualBtn').className = 'px-2.5 py-1 bg-yellow-400 text-black';
+            document.getElementById('durModeAutoBtn').className = 'px-2.5 py-1 bg-white/5 text-gray-300';
+            document.getElementById('manualDurationBox').classList.remove('hidden');
+            document.getElementById('autoEstimatePreview').classList.add('hidden');
+        });
+        document.getElementById('inputTaskTitle').addEventListener('input', (e) => {
+            const est = estimateTaskDurationMinutes(e.target.value || 'タスク');
+            document.getElementById('autoEstimateValue').textContent = `${est} 分`;
+        });
+        document.querySelectorAll('.modal-min-preset').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById('inputTaskMinutes').value = btn.dataset.preset;
+            });
+        });
+
+        // Bulk Paste Submit
+        document.getElementById('submitBulkTaskBtn').addEventListener('click', async () => {
+            const rawText = document.getElementById('bulkTaskInput').value;
+            const lines = rawText.split(/\r?\n/).map(l => l.replace(/^[-*・□☐\s]+/, '').trim()).filter(Boolean);
+            if (lines.length === 0) {
+                showToast('⚠️ タスクを1行以上入力してください', 'red');
+                return;
+            }
+            if (document.getElementById('bulkReplaceCheck').checked) {
+                if (state.activeTaskId) stopActiveMissionState();
+                state.tasks = state.tasks.filter(t => t.completed);
+            }
+
+            const types = ['main', 'side', 'main', 'urgent'];
+            const newItems = [];
+            for (let i = 0; i < lines.length; i++) {
+                const rawCoord = generateOffsetCoords(state.playerPos.lat, state.playerPos.lng, 0.45, 2.0);
+                const snapped = await snapToNearestRoad(rawCoord.lat, rawCoord.lng);
+                const estMins = estimateTaskDurationMinutes(lines[i]);
+                const cleanTitle = lines[i].replace(/\s*\d+(?:\.\d+)?\s*(?:分|時間|m|min|h|hr)\s*$/i, '').trim() || lines[i];
+                const type = types[i % types.length];
+                const reward = type === 'urgent' ? 1000 : (type === 'main' ? 750 : 400);
+                const taskObj = {
+                    id: 'bulk_' + Date.now() + '_' + i,
+                    title: cleanTitle,
+                    notes: `制限時間 ${estMins} 分のタイムアタックミッション`,
+                    type,
+                    reward,
+                    rp: Math.round(reward * 0.4),
+                    durationMin: estMins,
+                    completed: false,
+                    lat: snapped.lat,
+                    lng: snapped.lng
+                };
+                state.tasks.push(taskObj);
+                newItems.push(taskObj);
+            }
+
+            saveState();
+            updateHUD();
+            renderMapMarkers();
+            renderMissionList();
+            document.getElementById('importModal').classList.add('hidden');
+            document.getElementById('bulkTaskInput').value = '';
+
+            const nearest = findNearestRemainingTask();
+            if (nearest) selectTask(nearest.id, true);
+            playWaypointSfx();
+            showToast(`✅ ${newItems.length} 件のタスクを制限時間付きで配置しました！`, 'green');
+        });
+
+        // Single Task Submit
+        document.getElementById('submitSingleTaskBtn').addEventListener('click', async () => {
+            const title = document.getElementById('inputTaskTitle').value.trim();
+            if (!title) {
+                showToast('⚠️ ミッション名を入力してください', 'red');
+                return;
+            }
+            const notes = document.getElementById('inputTaskNotes').value.trim();
+            const type = document.getElementById('inputTaskType').value;
+            const reward = parseInt(document.getElementById('inputTaskReward').value, 10) || 750;
+            const durationMin = state.singleDurationMode === 'manual'
+                ? Math.max(1, parseInt(document.getElementById('inputTaskMinutes').value, 10) || 15)
+                : estimateTaskDurationMinutes(title);
+
+            const rawCoord = generateOffsetCoords(state.playerPos.lat, state.playerPos.lng, 0.45, 2.0);
+            const snapped = await snapToNearestRoad(rawCoord.lat, rawCoord.lng);
+
+            const newTask = {
+                id: 'task_' + Date.now(),
+                title,
+                notes,
+                type,
+                reward,
+                rp: Math.round(reward * 0.4),
+                durationMin,
+                completed: false,
+                lat: snapped.lat,
+                lng: snapped.lng
+            };
+            state.tasks.unshift(newTask);
+            saveState();
+            updateHUD();
+            renderMapMarkers();
+            renderMissionList();
+            document.getElementById('importModal').classList.add('hidden');
+            document.getElementById('inputTaskTitle').value = '';
+            document.getElementById('inputTaskNotes').value = '';
+            selectTask(newTask.id, true);
+            playWaypointSfx();
+            showToast(`📍 制限時間 ${durationMin}分で配置しました！`, 'green');
+        });
+
+        // Two-click Reset Demo Data
+        let resetArmed = false;
+        let resetTimer = null;
+        document.getElementById('resetDemoBtn').addEventListener('click', async (e) => {
+            if (!resetArmed) {
+                resetArmed = true;
+                e.target.textContent = '本当に初期化？';
+                e.target.classList.add('text-rose-400');
+                resetTimer = setTimeout(() => {
+                    resetArmed = false;
+                    e.target.textContent = '初期化';
+                    e.target.classList.remove('text-rose-400');
+                }, 3000);
+                return;
+            }
+            clearTimeout(resetTimer);
+            resetArmed = false;
+            e.target.textContent = '初期化';
+            e.target.classList.remove('text-rose-400');
+
+            stopActiveMissionState();
+            state.cash = 0;
+            state.rp = 0;
+            state.rank = 1;
+
+            initSampleTasks();
+            updateHUD();
+            await scatterTasksAroundCity(state.playerPos.lat, state.playerPos.lng, true);
+            showToast('🔄 サンプルミッションに初期化しました', 'yellow');
+        });
+
+        // High-frequency Driving Simulation Loop (10fps smooth car movement)
+        setInterval(updateDrivingSimulation, 100);
+
+        // ==========================================
+        // 11. BOOTSTRAP ON WINDOW LOAD
+        // ==========================================
+        window.onload = async function () {
+            const hasSaved = loadState();
+            initMap();
+            setTimeout(() => { if (map) map.invalidateSize(); }, 200);
+            document.getElementById('activeCitySubtitle').textContent = `${state.city.name} SECTOR`;
+            document.getElementById('currentOriginText').textContent = window.location.origin;
+            try {
+                const savedCid = localStorage.getItem(CLIENT_ID_STORAGE_KEY);
+                if (savedCid) document.getElementById('googleClientIdInput').value = savedCid;
+            } catch (e) {}
+            applyLanguage();
+            updateHUD();
+
+            if (!hasSaved) {
+                initSampleTasks();
+                await scatterTasksAroundCity(state.city.lat, state.city.lng, true);
+            } else {
+                renderMapMarkers();
+                renderMissionList();
+                const nextTask = findNearestRemainingTask();
+                if (nextTask) selectTask(nextTask.id, false);
+            }
+        };
+    </script>
+</body>
+</html>
