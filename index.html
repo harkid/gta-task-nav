@@ -82,6 +82,11 @@
             z-index: 1;
         }
 
+        /* Convert standard OpenStreetMap tiles into GTA-style dark radar map */
+        .gta-dark-tiles {
+            filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(115%) saturate(35%);
+        }
+
         /* Fallback Tactical Grid behind tiles if external tiles are blocked in sandbox */
         .leaflet-container {
             background-color: #0b0f15 !important;
@@ -885,9 +890,9 @@
                 attributionControl: true
             });
 
-            const darkTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-                attribution: '&copy; OpenStreetMap &copy; CARTO',
-                subdomains: 'abcd',
+            const darkTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors',
+                className: 'gta-dark-tiles',
                 maxZoom: 19
             });
 
